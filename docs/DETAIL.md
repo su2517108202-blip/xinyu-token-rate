@@ -15,7 +15,7 @@ readings that explain the number.
 | **Rate** | Completion tokens per second over the newest one-second window while streaming, then the settled value the provider reported |
 | **Curve** | 40 buckets of 200 ms, self-scaled to the observed band so a steady stream still shows its shape |
 | **Step** | Output tokens of the current or last step |
-| **TTFT** | Time from step start to the first token; `~` marks an estimate |
+| **TTFT** | Time from step start to the first token; `≈` marks an estimate |
 | **Cache** | Share of billed prompt tokens served from cache |
 | **Context** | Projected pressure against the context window |
 
@@ -34,21 +34,21 @@ readings that explain the number.
 
 Streaming numbers come from the streamed characters, classified by script
 (CJK, Latin, digits, code punctuation) and refined by a per-session ridge fit
-against the reported usage of earlier settled steps. On 1317 replayed steps the
-estimate lands at a **5.7 % median error**, and the live window rate at
-**3.6 %**.
+against the reported usage of earlier settled steps. On 2534 replayed steps the
+estimate lands at a **6.5 % median error**, and the live window rate at
+**4.3 %**.
 
 A replayed step carries no first-token stamp — the host records it from live
 stream deltas only — so the settled decode window is reconstructed from step
-length, output size and prompt size. Scored leave-one-session-out over 1346
-steps that is a **25 % median error**, against 59 % for using the whole step
+length, output size and prompt size. Scored leave-one-session-out over 2556
+steps that is a **26 % median error**, against 59 % for using the whole step
 window, and it is marked `≈` wherever it appears. Every row keeps the
 provider-reported token count, so totals are exact even where the rate is not.
 
 ## How the motion runs
 
 Everything is composed CSS (`opacity`, `transform`) — no canvas, no per-frame
-JavaScript. The only clock is the 200 ms sample, and it runs only while the
+JavaScript. The only clock is the 150 ms sample, and it runs only while the
 model is writing: idle, settled and error are completely still, at 0 % of the
 main thread. When the window is hidden, samples are not even committed.
 

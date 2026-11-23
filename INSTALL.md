@@ -46,7 +46,9 @@ dsh plugin --profile desktop add 'dsh-xinyu-token-rate@github:su2517108202-blip/
 
 ### `useConversation is not a function` / 类似的服务缺失错误
 
-宿主版本与插件版本不匹配。本插件只依赖 `@deepseek-ai/dsh-client-locale` 与 `@deepseek-ai/dsh-client-ui-conversation` 两个客户端模块；如果宿主大改了这两者的 API，就会出现这类错误。请对照 [compatibility.json](compatibility.json) 选版本，或反馈宿主版本号。
+宿主版本与插件版本不匹配。本插件只依赖 `@deepseek-ai/dsh-client-locale` 与 `@deepseek-ai/dsh-client-ui-conversation` 两个客户端模块；如果宿主大改了这两者的 API，就会出现这类错误。请对照 [README 的兼容性表](README.md#兼容性) 选版本，或反馈宿主版本号。
+
+> 仓库根的 `compatibility.json` 是本项目自己的版本支持表，宿主的插件管理器不会读它（宿主只读 profile 目录下的 `compatibility.json` 版本豁免文件）。
 
 ### 安装时报 pnpm 构建脚本被拦截
 
