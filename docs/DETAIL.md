@@ -27,11 +27,12 @@ stale first-token time.
   outside the panel to close it.
 - The panel keeps one hero reading, one curve and one usage block: the context
   gauge is a single inline row, mean and peak live in the curve header, and the
-  recent-steps table is three columns (rate, output, TTFT) without per-row bars.
+  last-step row shows just rate, output and TTFT. It stays 404 × 484 px on
+  desktop (narrowing to the viewport), so state changes, errors and steps
+  appearing or disappearing never resize it; errors share the footer line and
+  truncate with the full text on hover.
 - Drag across the curve to read the rate of any one bucket, then release to
   return to the window average and peak.
-- Press a row under **Recent steps** to pin that step to the hero reading;
-  press it again to release.
 - The bar stays 36 px at every width, drops chips from right to left on narrow
   windows, and honours `prefers-reduced-motion`.
 

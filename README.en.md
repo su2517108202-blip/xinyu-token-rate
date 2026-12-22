@@ -26,8 +26,9 @@ One 36 px strip, aligned to the composer width. Left to right: a state mark, the
 
 - **Last step / live step** as the hero number with its output and elapsed time; the state badge sits in the header
 - **Throughput curve**: 8 seconds, one bucket per 0.2 s. Mean and peak sit in the section header and are replaced by the hovered bucket's rate and age while scrubbing
-- **Session totals**: output, uncached input, cache read, cache hit rate; context pressure is a single inline progress row (percent + used / window)
-- **Recent steps**: just rate, output tokens and time to first token. The duplicate per-row bar and "est." tag are gone; `≈` marks estimates and one footer line states the calibration sample count and the settled replacement rule. Click any row to pin it to the hero number; click again to release
+- **Session totals**: output, uncached input, cache read, cache write, cache hit rate; context pressure is a single inline progress row (percent + used / window)
+- **Last step**: a single settled step with its rate, output tokens and time to first token. `≈` marks estimates; one footer line states the calibration sample count and the settled replacement rule
+- **Fixed size**: the panel stays 404 × 484 px, narrowing to the viewport on small screens. State changes, errors and steps appearing or disappearing no longer resize it; errors share the footer line with the calibration note and truncate with the full text on hover
 
 ## Install
 

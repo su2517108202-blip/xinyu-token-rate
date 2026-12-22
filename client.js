@@ -81,7 +81,6 @@ window.__ModuleLoader__.load({
       'panel.cacheHit': '缓存命中',
       'panel.steps': '最近步骤',
       'panel.stepsEmpty': '还没有已完成的可测步骤',
-      'panel.stepsHint': '点选可钉住读数',
       'panel.col.rate': '速率',
       'panel.col.tokens': '输出',
       'panel.col.ttft': '首字',
@@ -136,7 +135,6 @@ window.__ModuleLoader__.load({
       'panel.cacheHit': 'Cache hit',
       'panel.steps': 'Recent steps',
       'panel.stepsEmpty': 'No measurable step yet',
-      'panel.stepsHint': 'Tap a row to pin it',
       'panel.col.rate': 'Rate',
       'panel.col.tokens': 'Out',
       'panel.col.ttft': 'TTFT',
@@ -866,21 +864,13 @@ window.__ModuleLoader__.load({
         h('span', { className: 'xr-row-value' }, value))
     }
 
-    /**
-     * One settled step. A row is a button: pressing it pins that step to the
-     * hero so an older reading can be inspected without leaving the panel,
-     * pressing it again releases the pin.
-     */
-    function StepRow({ step, selected, onSelect, t }) {
+    /** The latest settled step, as a single read-only row. */
+    function StepRow({ step, t }) {
       const rate = formatRate(step.rate)
       return h('li', { className: 'xr-step-item' },
-        h('button', {
-          type: 'button',
+        h('div', {
           className: 'xr-step',
-          'data-selected': selected ? 'true' : 'false',
-          'aria-pressed': selected ? 'true' : 'false',
           title: t('panel.stepTitle', { turn: step.turn, step: step.step }),
-          onClick: () => onSelect(step),
         },
         h('span', { className: 'xr-step-rate' },
           rate === null ? '—' : (step.approx ? APPROX : '') + rate),
@@ -891,11 +881,10 @@ window.__ModuleLoader__.load({
 
     function PanelBody({ model, t, close }) {
       const {
-        state, liveRate, last, focused, meter, usage, context, steps,
-        calibration, errorText, onSelect,
+        state, liveRate, last, meter, usage, context, calibration, errorText,
       } = model
 
-      const view = focused !== null && focused !== undefined ? focused : last
+      const view = last
       const samples = calibration.samples
       const blank = state === 'waiting' || state === 'tooling'
 
@@ -926,9 +915,7 @@ window.__ModuleLoader__.load({
         ? t('panel.hero.live')
         : blank
           ? t(state === 'tooling' ? 'panel.hero.tooling' : 'panel.hero.waiting')
-          : focused !== null && focused !== undefined
-            ? t('panel.stepTitle', { turn: focused.turn, step: focused.step })
-            : last !== null ? t('panel.hero.last') : t('panel.hero.idle')
+          : last !== null ? t('panel.hero.last') : t('panel.hero.idle')
 
       const heroValue = state === 'streaming'
         ? formatRate(liveRate)
@@ -956,7 +943,7 @@ window.__ModuleLoader__.load({
           ['cacheRead', formatExact(usage.cacheRead)],
           ['cacheWrite', formatExact(usage.cacheWrite)],
           ['cacheHit', usage.cacheHit === null ? '—' : usage.cacheHit + '%'],
-        ].filter(([key]) => key !== 'cacheWrite' || usage.cacheWrite > 0)
+        ]
 
       return h('div', { className: 'xr-panel-inner', 'data-state': state },
         h('style', { dangerouslySetInnerHTML: { __html: CSS } }),
@@ -1041,31 +1028,25 @@ window.__ModuleLoader__.load({
             })))),
 
         h('section', { className: 'xr-sec xr-sec-steps' },
-          h('div', { className: 'xr-sec-head' },
-            h('span', null, t('panel.steps')),
-            steps.length === 0 ? null : h('span', { className: 'xr-sec-meta' }, t('panel.stepsHint'))),
-          steps.length === 0
+          h('div', { className: 'xr-sec-head' }, h('span', null, t('panel.steps'))),
+          last === null
             ? h('p', { className: 'xr-empty' }, t('panel.stepsEmpty'))
             : h('div', { className: 'xr-step-cols', 'aria-hidden': 'true' },
               h('span', { className: 'xr-step-rate' }, t('panel.col.rate')),
               h('span', { className: 'xr-step-tok' }, t('panel.col.tokens')),
               h('span', { className: 'xr-step-ttft' }, t('panel.col.ttft'))),
-          steps.length === 0
+          last === null
             ? null
-            : h('ul', { className: 'xr-steps' }, steps.map(step => h(StepRow, {
-              key: step.turn + ':' + step.step,
-              step,
-              t,
-              selected: focused !== null && focused !== undefined
-                && focused.turn === step.turn && focused.step === step.step,
-              onSelect,
-            }))),
-
-        errorText === null ? null : h('p', { className: 'xr-error' }, t('panel.error', { message: errorText })),
+            : h('ul', { className: 'xr-steps' }, h(StepRow, { step: last, t }))),
 
         h('footer', { className: 'xr-foot' },
-          h('span', { className: 'xr-foot-note' },
-            samples === 0 ? t('panel.footnoteCold') : t('panel.footnote', { samples })))))
+          h('span', {
+            className: 'xr-foot-note',
+            'data-error': errorText === null ? 'false' : 'true',
+            title: errorText === null ? undefined : t('panel.error', { message: errorText }),
+          }, errorText === null
+            ? (samples === 0 ? t('panel.footnoteCold') : t('panel.footnote', { samples }))
+            : t('panel.error', { message: errorText }))))
     }
 
     /* ------------------------------------------------------------------ *
@@ -1112,8 +1093,7 @@ window.__ModuleLoader__.load({
       )
       const meter = useThroughput(streaming, stepKey, streamed)
 
-      const steps = React.useMemo(() => recentSteps(nodes, 5), [nodes])
-      const last = steps.length > 0 ? steps[0] : null
+      const last = React.useMemo(() => recentSteps(nodes, 1)[0] ?? null, [nodes])
 
       /** Start of the newest turn — the clock the waiting state counts from. */
       const turnStart = React.useMemo(() => {
@@ -1205,7 +1185,6 @@ window.__ModuleLoader__.load({
       }, [pressureProjection])
 
       const [open, setOpen] = React.useState(false)
-      const [pinned, setPinned] = React.useState(null)
       const barRef = React.useRef(null)
       const panelRef = React.useRef(null)
       const [anchor, setAnchor] = React.useState(null)
@@ -1216,7 +1195,6 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if (open) return undefined
         setAnchor(null)
-        setPinned(null)
         return undefined
       }, [open])
 
@@ -1238,21 +1216,6 @@ window.__ModuleLoader__.load({
         window.addEventListener('resize', measure)
         return () => window.removeEventListener('resize', measure)
       }, [open])
-
-      /** A pinned step only counts while it is still in the visible list. */
-      const focused = React.useMemo(() => {
-        if (pinned === null) return null
-        for (const step of steps) {
-          if (step.turn === pinned.turn && step.step === pinned.step) return step
-        }
-        return null
-      }, [pinned, steps])
-
-      const onSelect = React.useCallback(step => {
-        setPinned(current => (current !== null && current.turn === step.turn && current.step === step.step
-          ? null
-          : { turn: step.turn, step: step.step }))
-      }, [])
 
       const errorText = lastError === null || lastError === undefined
         ? null
@@ -1303,7 +1266,7 @@ window.__ModuleLoader__.load({
       }
 
       const model = {
-        state, liveRate, last, focused, meter, usage, context, steps, calibration, errorText, onSelect,
+        state, liveRate, last, meter, usage, context, calibration, errorText,
       }
 
       const reading = state === 'streaming' ? formatRate(liveRate) : null
@@ -1803,16 +1766,16 @@ window.__ModuleLoader__.load({
   .xr-panel {
     position: fixed;
     z-index: 1200;
-    width: max-content;
-    min-width: min(316px, calc(100vw - 24px));
-    max-width: min(404px, calc(100vw - 24px));
+    width: min(404px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
     border-radius: var(--dsw-radius-lg, 16px);
     background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-2));
     backdrop-filter: var(--dsw-menu-backdrop-filter, blur(40px) saturate(150%));
     box-shadow: var(--dsw-elevation-prominent, var(--dsw-elevation-panel)),
                 inset 0 0 0 1px var(--dsw-alias-border-l1);
     color: var(--dsw-alias-label-primary);
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
     animation: xr-panel-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
@@ -1825,6 +1788,8 @@ window.__ModuleLoader__.load({
     display: flex;
     flex-direction: column;
     gap: 12px;
+    box-sizing: border-box;
+    height: 484px;
     padding: 13px 15px 12px;
     --xr-ink: var(--dsw-alias-label-tertiary);
   }
@@ -2106,7 +2071,7 @@ window.__ModuleLoader__.load({
   .xr-step-cols .xr-step-tok,
   .xr-step-cols .xr-step-ttft { width: auto; }
 
-  .xr-sec-steps { gap: 3px; }
+  .xr-sec-steps { gap: 3px; min-height: 62px; }
 
   .xr-steps {
     display: flex;
@@ -2134,16 +2099,6 @@ window.__ModuleLoader__.load({
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     text-align: right;
-    cursor: pointer;
-    transition: background 140ms ease, color 140ms ease;
-  }
-
-  .xr-step:hover { background: var(--dsw-alias-interactive-bg-hover); }
-  .xr-step:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: -1px; }
-
-  .xr-step[data-selected='true'] {
-    background: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent);
-    color: var(--dsw-alias-label-primary);
   }
 
   .xr-step-rate {
@@ -2161,28 +2116,32 @@ window.__ModuleLoader__.load({
     color: var(--dsw-alias-label-tertiary);
   }
 
-  .xr-empty, .xr-error {
+  .xr-empty {
     margin: 0;
     font-size: 11px;
     color: var(--dsw-alias-label-tertiary);
   }
 
-  .xr-error { color: var(--dsw-alias-state-error-primary); }
-
   /* ---- footer ------------------------------------------------------ */
 
   .xr-foot {
     display: block;
+    margin-top: auto;
     padding-top: 8px;
     border-top: 1px solid color-mix(in srgb, var(--dsw-alias-border-l1) 70%, transparent);
   }
 
   .xr-foot-note {
     display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
     font-size: 10px;
     line-height: 1.5;
     color: var(--dsw-alias-label-tertiary);
   }
+
+  .xr-foot-note[data-error='true'] { color: var(--dsw-alias-state-error-primary); }
 
   /* ---- narrow composer: shed the least important reading first ------ */
 
