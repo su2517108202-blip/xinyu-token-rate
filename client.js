@@ -1567,8 +1567,8 @@ window.__ModuleLoader__.load({
   }
 
   .xr-flow-area { opacity: 0.5; }
-  .xr-flow-stop-a { stop-color: currentColor; stop-opacity: 0.34; }
-  .xr-flow-stop-b { stop-color: currentColor; stop-opacity: 0; }
+  .xr-flow-stop-a { stop-color: var(--dsw-alias-label-primary); stop-opacity: 0.12; }
+  .xr-flow-stop-b { stop-color: var(--dsw-alias-label-primary); stop-opacity: 0; }
 
   /* The curve fades out at both ends through its own stroke gradient instead of
      a mask on the container: same look, nothing to recomposite per frame. */
@@ -1615,9 +1615,9 @@ window.__ModuleLoader__.load({
     background: linear-gradient(
       100deg,
       transparent 0%,
-      color-mix(in srgb, currentColor 15%, transparent) 42%,
-      color-mix(in srgb, currentColor 24%, transparent) 50%,
-      color-mix(in srgb, currentColor 15%, transparent) 58%,
+      color-mix(in srgb, var(--dsw-alias-label-primary) 15%, transparent) 42%,
+      color-mix(in srgb, var(--dsw-alias-label-primary) 24%, transparent) 50%,
+      color-mix(in srgb, var(--dsw-alias-label-primary) 15%, transparent) 58%,
       transparent 100%
     );
     animation: xr-sheen 2.6s linear infinite;
@@ -1825,7 +1825,7 @@ window.__ModuleLoader__.load({
     font-weight: 500;
     letter-spacing: 0.02em;
     white-space: nowrap;
-    color: var(--xr-ink);
+    color: var(--dsw-alias-label-secondary);
     background: color-mix(in srgb, currentColor 12%, transparent);
   }
 
@@ -1884,8 +1884,6 @@ window.__ModuleLoader__.load({
     color: var(--dsw-alias-label-primary);
     transition: color 240ms ease;
   }
-
-  .xr-panel-inner[data-state='streaming'] .xr-hero-value { color: var(--xr-ink); }
 
   .xr-hero-unit { font-size: 11px; color: var(--dsw-alias-label-tertiary); }
 
