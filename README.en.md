@@ -8,7 +8,7 @@ No core changes, no network requests, no build step — a pure client plugin tha
 
 ## What it shows
 
-One 36 px strip, aligned to the composer width. Left to right: a state mark, the **rate**, an 8-second throughput curve, four explanatory chips, and a chevron. The whole strip is clickable.
+One 36 px strip, aligned to the composer width. Left to right: a state mark, the **rate**, an 8-second throughput curve, the explanatory chips for the current state, and a chevron. The whole strip is clickable.
 
 ![Five states](docs/states.png)
 
@@ -24,10 +24,10 @@ One 36 px strip, aligned to the composer width. Left to right: a state mark, the
 
 ![Detail panel](docs/panel.png)
 
-- **Last step average** as the hero number, with a semicircular context-pressure gauge
-- **Last 8 seconds**: one bar per 0.2 s with mean and peak. Drag across the curve to read any single bar's rate and how long ago it was
-- **Session totals**: output, uncached input, cache read, cache hit rate
-- **Recent steps**: rate, output tokens, time to first token per step. Click any row to pin it to the hero number; click again to release
+- **Last step / live step** as the hero number with its output and elapsed time; the state badge sits in the header
+- **Throughput curve**: 8 seconds, one bucket per 0.2 s. Mean and peak sit in the section header and are replaced by the hovered bucket's rate and age while scrubbing
+- **Session totals**: output, uncached input, cache read, cache hit rate; context pressure is a single inline progress row (percent + used / window)
+- **Recent steps**: just rate, output tokens and time to first token. The duplicate per-row bar and "est." tag are gone; `≈` marks estimates and one footer line states the calibration sample count and the settled replacement rule. Click any row to pin it to the hero number; click again to release
 
 ## Install
 
@@ -141,7 +141,7 @@ scripts/               session log export (zstd → jsonl)
 ## Known limits
 
 - **Current session only.** Switching sessions resets the curve and the calibration sample; nothing is accumulated across sessions and global stats are never read.
-- **Replayed steps have estimated first-token latency.** The Host records `firstTokenTime` only for the live stream, so opening an old conversation shows `≈` next to the TTFT column.
+- **Replayed steps have estimated rates and first-token latency.** The Host records `firstTokenTime` only for the live stream, so opening an old conversation shows `≈` next to the rate and TTFT.
 - **Very short steps are suppressed.** A step with a decode window under 400 ms or fewer than 20 output tokens shows `—` rather than a rate, which prevents four-digit rates from a tens-of-milliseconds window.
 - **The open panel costs more** (~15% CPU): its own backdrop blur and chart sheen. That is a user-initiated state and was deliberately not cut further.
 

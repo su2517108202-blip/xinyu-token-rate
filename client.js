@@ -53,12 +53,10 @@ window.__ModuleLoader__.load({
       'dock.context': '上下文 {percent}%',
       'dock.tooling': '工具 {value}',
       'dock.step': '本步 {tokens}',
-      'dock.pulse': '本步实时',
       'panel.title': '心语 token 速率',
-      'panel.subtitle': '仅统计当前会话',
       'panel.close': '关闭',
       'panel.hero.live': '本步实时',
-      'panel.hero.last': '上一轮平均',
+      'panel.hero.last': '最近一步',
       'panel.hero.idle': '尚无读数',
       'panel.hero.waiting': '等待首字',
       'panel.hero.tooling': '工具运行中，下一段速率待定',
@@ -67,16 +65,14 @@ window.__ModuleLoader__.load({
       'panel.hero.subLive': '{tokens} tok · 已生成 {elapsed}',
       'panel.hero.subLast': '{tokens} tok · 解码 {elapsed}',
       'panel.hero.subIdle': '开始一次对话即可看到实时速率',
-      'panel.hero.approx': '由步骤起点估算',
       'panel.flow.title': '吞吐曲线',
-      'panel.flow.window': '近 8 秒 · 每 0.2 秒',
       'panel.flow.ago': '8 秒前',
       'panel.flow.now': '现在',
       'panel.flow.scrub': '{rate} · {ago}前',
       'panel.flow.avg': '均值 {value}',
       'panel.flow.peak': '峰值 {value}',
-      'panel.context': '上下文占用',
-      'panel.contextOf': '{used} / {window}',
+      'panel.context': '上下文',
+      'panel.contextOf': '{percent}% · {used} / {window}',
       'panel.session': '本会话累计',
       'panel.output': '输出',
       'panel.input': '未缓存输入',
@@ -90,10 +86,8 @@ window.__ModuleLoader__.load({
       'panel.col.tokens': '输出',
       'panel.col.ttft': '首字',
       'panel.stepTitle': '第 {turn} 轮 · 第 {step} 步',
-      'panel.approxMark': '估算',
-      'panel.calibration': '按本会话已结算步骤校准（{samples} 个样本）',
-      'panel.calibrationCold': '尚无已结算样本，按默认密度估算',
-      'panel.footnote': '流式数字由字符与内容类别估算；该步结算后换成服务端上报的真实输出量。',
+      'panel.footnote': '≈ 为估算值 · 已按本会话 {samples} 个已结算步骤校准，结算后以服务端用量为准',
+      'panel.footnoteCold': '≈ 为估算值 · 尚无已结算样本，结算后以服务端用量为准',
       'panel.error': '本轮以错误结束：{message}',
     }
 
@@ -114,12 +108,10 @@ window.__ModuleLoader__.load({
       'dock.context': 'Context {percent}%',
       'dock.tooling': 'Tool {value}',
       'dock.step': 'Step {tokens}',
-      'dock.pulse': 'live',
       'panel.title': 'Xinyu token rate',
-      'panel.subtitle': 'This session only',
       'panel.close': 'Close',
       'panel.hero.live': 'Live, this step',
-      'panel.hero.last': 'Last step average',
+      'panel.hero.last': 'Last step',
       'panel.hero.idle': 'No reading yet',
       'panel.hero.waiting': 'Waiting for first token',
       'panel.hero.tooling': 'Tool running — next rate pending',
@@ -128,16 +120,14 @@ window.__ModuleLoader__.load({
       'panel.hero.subLive': '{tokens} tok · {elapsed} elapsed',
       'panel.hero.subLast': '{tokens} tok · {elapsed} decode',
       'panel.hero.subIdle': 'Send a message to see the live rate',
-      'panel.hero.approx': 'measured from step start',
       'panel.flow.title': 'Throughput',
-      'panel.flow.window': 'last 8s · 0.2s buckets',
       'panel.flow.ago': '8s ago',
       'panel.flow.now': 'now',
       'panel.flow.scrub': '{rate} · {ago} ago',
       'panel.flow.avg': 'avg {value}',
       'panel.flow.peak': 'peak {value}',
-      'panel.context': 'Context pressure',
-      'panel.contextOf': '{used} / {window}',
+      'panel.context': 'Context',
+      'panel.contextOf': '{percent}% · {used} / {window}',
       'panel.session': 'This session',
       'panel.output': 'Output',
       'panel.input': 'Uncached input',
@@ -151,10 +141,8 @@ window.__ModuleLoader__.load({
       'panel.col.tokens': 'Out',
       'panel.col.ttft': 'TTFT',
       'panel.stepTitle': 'Turn {turn} · step {step}',
-      'panel.approxMark': 'est.',
-      'panel.calibration': 'Calibrated on {samples} settled steps of this session',
-      'panel.calibrationCold': 'No settled sample yet — default density',
-      'panel.footnote': 'Live figures estimate tokens from streamed characters; the settled step replaces them with provider-reported usage.',
+      'panel.footnote': '≈ estimated · calibrated on {samples} settled steps of this session; settled turns use provider usage',
+      'panel.footnoteCold': '≈ estimated · no settled sample yet; settled turns use provider usage',
       'panel.error': 'Turn ended with an error: {message}',
     }
 
@@ -872,31 +860,6 @@ window.__ModuleLoader__.load({
      * Detail popover
      * ------------------------------------------------------------------ */
 
-    function Gauge({ percent, level }) {
-      const radius = 24
-      const circumference = Math.PI * radius
-      const clamped = clamp(percent, 0, 100)
-      const dash = (clamped / 100) * circumference
-      return h('svg', {
-        className: 'xr-gauge', viewBox: '0 0 60 38', 'data-level': level, 'aria-hidden': 'true', focusable: 'false',
-      },
-      h('path', {
-        className: 'xr-gauge-track',
-        d: 'M6 32 A24 24 0 0 1 54 32',
-        fill: 'none',
-        strokeWidth: 4.5,
-        strokeLinecap: 'round',
-      }),
-      h('path', {
-        className: 'xr-gauge-fill',
-        d: 'M6 32 A24 24 0 0 1 54 32',
-        fill: 'none',
-        strokeWidth: 4.5,
-        strokeLinecap: 'round',
-        strokeDasharray: dash.toFixed(2) + ' ' + circumference.toFixed(2),
-      }))
-    }
-
     function DataRow({ label, value, muted }) {
       return h('li', { className: 'xr-row', 'data-muted': muted ? 'true' : 'false' },
         h('span', { className: 'xr-row-label' }, label),
@@ -908,9 +871,8 @@ window.__ModuleLoader__.load({
      * hero so an older reading can be inspected without leaving the panel,
      * pressing it again releases the pin.
      */
-    function StepRow({ step, scale, selected, onSelect, t }) {
+    function StepRow({ step, selected, onSelect, t }) {
       const rate = formatRate(step.rate)
-      const width = rate === null || scale <= 0 ? 0 : clamp((step.rate / scale) * 100, 2, 100)
       return h('li', { className: 'xr-step-item' },
         h('button', {
           type: 'button',
@@ -921,10 +883,7 @@ window.__ModuleLoader__.load({
           onClick: () => onSelect(step),
         },
         h('span', { className: 'xr-step-rate' },
-          rate === null ? '—' : (step.approx ? APPROX : '') + rate,
-          step.approx ? h('span', { className: 'xr-step-est' }, t('panel.approxMark')) : null),
-        h('span', { className: 'xr-step-track', 'aria-hidden': 'true' },
-          h('span', { className: 'xr-step-fill', style: { width: width.toFixed(1) + '%' } })),
+          rate === null ? '—' : (step.approx ? APPROX : '') + rate),
         h('span', { className: 'xr-step-tok' }, formatTokens(step.output ?? 0)),
         h('span', { className: 'xr-step-ttft' },
           (step.ttftApprox ? APPROX : '') + formatDuration(step.ttft))))
@@ -999,16 +958,11 @@ window.__ModuleLoader__.load({
           ['cacheHit', usage.cacheHit === null ? '—' : usage.cacheHit + '%'],
         ].filter(([key]) => key !== 'cacheWrite' || usage.cacheWrite > 0)
 
-      const scale = steps.reduce((max, step) => (step.rate !== null && step.rate > max ? step.rate : max), 0)
-
       return h('div', { className: 'xr-panel-inner', 'data-state': state },
         h('style', { dangerouslySetInnerHTML: { __html: CSS } }),
 
         h('header', { className: 'xr-head' },
-          h('span', { className: 'xr-head-mark' }, h(PulseMark, { level: null, state })),
-          h('div', { className: 'xr-head-text' },
-            h('h2', { className: 'xr-title' }, t('panel.title')),
-            h('p', { className: 'xr-subtitle' }, t('panel.subtitle'))),
+          h('h2', { className: 'xr-title' }, t('panel.title')),
           h('span', { className: 'xr-badge', 'data-state': state },
             state === 'streaming' ? h('span', { className: 'xr-badge-dot', 'aria-hidden': 'true' }) : null,
             t('state.' + state)),
@@ -1026,21 +980,25 @@ window.__ModuleLoader__.load({
             h('div', { className: 'xr-hero-line' },
               h('span', { className: 'xr-hero-value' }, heroValue === null ? '—' : heroValue),
               heroValue === null ? null : h('span', { className: 'xr-hero-unit' }, t('unit'))),
-            h('span', { className: 'xr-hero-sub' }, heroSub),
-            view !== null && view !== undefined && view.approx && !blank && state !== 'streaming'
-              ? h('span', { className: 'xr-hero-note' }, t('panel.hero.approx'))
-              : null),
-          context === null
-            ? null
-            : h('div', { className: 'xr-hero-gauge' },
-              h(Gauge, { percent: context.percent, level: context.level }),
-              h('span', { className: 'xr-gauge-value' }, context.percent + '%'),
-              h('span', { className: 'xr-gauge-label' }, t('panel.context')))),
+            h('span', { className: 'xr-hero-sub' }, heroSub))),
 
         h('section', { className: 'xr-sec' },
           h('div', { className: 'xr-sec-head' },
             h('span', null, t('panel.flow.title')),
-            h('span', { className: 'xr-sec-meta' }, t('panel.flow.window'))),
+            h('span', { className: 'xr-sec-meta' },
+              scrub === null
+                ? (avg === null && meter.peak <= 0 ? null : h('span', { className: 'xr-flow-stats' },
+                  avg === null ? null : h('span', { key: 'avg', className: 'xr-flow-stat' },
+                    t('panel.flow.avg', { value: formatRate(avg) ?? '—' })),
+                  meter.peak > 0
+                    ? h('span', { key: 'peak', className: 'xr-flow-stat' },
+                      t('panel.flow.peak', { value: formatRate(meter.peak) ?? '—' }))
+                    : null))
+                : h('span', { className: 'xr-flow-stat xr-flow-scrub-stat' },
+                  t('panel.flow.scrub', {
+                    rate: (formatRate(scrub.value) ?? '0') + ' ' + t('unit'),
+                    ago: formatDuration(scrub.age),
+                  })))),
           h('div', {
             className: 'xr-flow-box',
             onPointerMove: onScrub,
@@ -1057,45 +1015,30 @@ window.__ModuleLoader__.load({
             })),
           h('div', { className: 'xr-flow-foot' },
             h('span', { className: 'xr-flow-ago' }, t('panel.flow.ago')),
-            h('span', { className: 'xr-flow-stats' },
-              scrub === null
-                ? [
-                  avg === null ? null : h('span', { key: 'avg', className: 'xr-flow-stat' },
-                    t('panel.flow.avg', { value: formatRate(avg) ?? '—' })),
-                  meter.peak > 0
-                    ? h('span', { key: 'peak', className: 'xr-flow-stat' },
-                      t('panel.flow.peak', { value: formatRate(meter.peak) ?? '—' }))
-                    : null,
-                ]
-                : h('span', { className: 'xr-flow-stat xr-flow-scrub-stat' },
-                  t('panel.flow.scrub', {
-                    rate: (formatRate(scrub.value) ?? '0') + ' ' + t('unit'),
-                    ago: formatDuration(scrub.age),
-                  }))),
             h('span', { className: 'xr-flow-now' }, t('panel.flow.now')))),
 
-        sessionRows.length === 0 ? null : h('section', { className: 'xr-sec' },
-          h('div', { className: 'xr-sec-head' }, h('span', null, t('panel.session'))),
-          h('ul', { className: 'xr-rows' }, sessionRows.map(([key, value]) => h(DataRow, {
-            key,
-            label: t('panel.' + key),
-            value,
-            muted: value === '0' || value === '—',
-          })))),
-
-        context === null ? null : h('section', { className: 'xr-sec' },
-          h('div', { className: 'xr-sec-head' },
-            h('span', null, t('panel.context')),
-            h('span', { className: 'xr-sec-meta' },
-              t('panel.contextOf', {
-                used: formatTokens(context.used),
-                window: formatTokens(context.window),
-              }))),
-          h('div', { className: 'xr-meter', 'data-level': context.level },
-            h('span', {
-              className: 'xr-meter-fill',
-              style: { width: clamp(context.percent, 1.5, 100) + '%' },
+        sessionRows.length === 0 && context === null ? null : h('section', { className: 'xr-sec' },
+          sessionRows.length === 0 ? null : h('div', { className: 'xr-sec-head' },
+            h('span', null, t('panel.session'))),
+          sessionRows.length === 0 ? null : h('ul', { className: 'xr-rows' },
+            sessionRows.map(([key, value]) => h(DataRow, {
+              key,
+              label: t('panel.' + key),
+              value,
+              muted: value === '0' || value === '—',
             }))),
+          context === null ? null : h('div', { className: 'xr-ctx', 'data-level': context.level },
+            h('span', { className: 'xr-ctx-label' }, t('panel.context')),
+            h('span', { className: 'xr-ctx-track', 'aria-hidden': 'true' },
+              h('span', {
+                className: 'xr-ctx-fill',
+                style: { width: clamp(context.percent, 1.5, 100) + '%' },
+              })),
+            h('span', { className: 'xr-ctx-value' }, t('panel.contextOf', {
+              percent: context.percent,
+              used: formatTokens(context.used),
+              window: formatTokens(context.window),
+            })))),
 
         h('section', { className: 'xr-sec xr-sec-steps' },
           h('div', { className: 'xr-sec-head' },
@@ -1105,7 +1048,6 @@ window.__ModuleLoader__.load({
             ? h('p', { className: 'xr-empty' }, t('panel.stepsEmpty'))
             : h('div', { className: 'xr-step-cols', 'aria-hidden': 'true' },
               h('span', { className: 'xr-step-rate' }, t('panel.col.rate')),
-              h('span', { className: 'xr-step-gap' }),
               h('span', { className: 'xr-step-tok' }, t('panel.col.tokens')),
               h('span', { className: 'xr-step-ttft' }, t('panel.col.ttft'))),
           steps.length === 0
@@ -1113,7 +1055,6 @@ window.__ModuleLoader__.load({
             : h('ul', { className: 'xr-steps' }, steps.map(step => h(StepRow, {
               key: step.turn + ':' + step.step,
               step,
-              scale,
               t,
               selected: focused !== null && focused !== undefined
                 && focused.turn === step.turn && focused.step === step.step,
@@ -1123,9 +1064,8 @@ window.__ModuleLoader__.load({
         errorText === null ? null : h('p', { className: 'xr-error' }, t('panel.error', { message: errorText })),
 
         h('footer', { className: 'xr-foot' },
-          h('span', { className: 'xr-calib', 'data-cold': samples === 0 ? 'true' : 'false' },
-            samples === 0 ? t('panel.calibrationCold') : t('panel.calibration', { samples })),
-          h('span', { className: 'xr-foot-note' }, t('panel.footnote')))))
+          h('span', { className: 'xr-foot-note' },
+            samples === 0 ? t('panel.footnoteCold') : t('panel.footnote', { samples })))))
     }
 
     /* ------------------------------------------------------------------ *
@@ -1136,7 +1076,7 @@ window.__ModuleLoader__.load({
      * The reading itself, isolated so its eased tween re-renders only the
      * number and never the surrounding chrome.
      */
-    function HeroReading({ value, unit, placeholder, dim, approx, live, liveLabel }) {
+    function HeroReading({ value, unit, placeholder, dim, approx }) {
       const tweened = useTweened(value, value !== null)
       const empty = value === null
       const text = empty ? placeholder : (approx ? APPROX : '') + formatRate(tweened)
@@ -1145,7 +1085,6 @@ window.__ModuleLoader__.load({
         'data-dim': dim ? 'true' : 'false',
         'data-empty': empty ? 'true' : 'false',
       },
-      live ? h('span', { className: 'xr-live-dot', title: liveLabel, 'aria-hidden': 'true' }) : null,
       h('span', { className: 'xr-value' }, text),
       empty ? null : h('span', { className: 'xr-unit' }, unit))
     }
@@ -1287,9 +1226,12 @@ window.__ModuleLoader__.load({
           const node = barRef.current
           if (node === null || node === undefined) return
           const rect = node.getBoundingClientRect()
+          const aligned = Math.max(12, Math.min(window.innerWidth - 12, window.innerWidth - rect.right))
           setAnchor({
             bottom: Math.max(12, window.innerHeight - rect.top + 10),
-            right: Math.max(12, Math.min(window.innerWidth - 12, window.innerWidth - rect.right)),
+            // The panel may be as wide as 404px: slide it inward so it never
+            // runs past the left edge of a narrow window.
+            right: Math.min(aligned, Math.max(12, window.innerWidth - 404 - 12)),
           })
         }
         measure()
@@ -1334,7 +1276,8 @@ window.__ModuleLoader__.load({
       } else if (last !== null && last.output !== null) {
         chips.push({ key: 'step', text: t('dock.step', { tokens: formatTokens(last.output) }) })
       }
-      if (last !== null && last.ttft !== null && state !== 'waiting') {
+      if (last !== null && last.ttft !== null
+        && state !== 'streaming' && state !== 'waiting' && state !== 'tooling') {
         chips.push({
           key: 'ttft',
           text: t('dock.ttft', { value: (last.ttftApprox ? APPROX : '') + formatDuration(last.ttft) }),
@@ -1404,8 +1347,6 @@ window.__ModuleLoader__.load({
             unit: t('unit'),
             placeholder: '—',
             dim: heroDim,
-            live: state === 'streaming',
-            liveLabel: t('dock.pulse'),
           })),
         h('span', { className: 'xr-flow-slot', 'aria-hidden': 'true' },
           h(FlowField, {
@@ -1587,16 +1528,6 @@ window.__ModuleLoader__.load({
 
   .xr-read[data-dim='true'] { color: var(--dsw-alias-label-tertiary); }
   .xr-read[data-empty='true'] .xr-value { opacity: 0.7; }
-
-  .xr-live-dot {
-    align-self: center;
-    width: 5px;
-    height: 5px;
-    margin-right: 4px;
-    border-radius: 50%;
-    color: var(--xr-ink);
-    background: currentColor;
-  }
 
   @keyframes xr-breathe {
     0%, 100% { opacity: 0.35; transform: scale(0.86); }
@@ -1874,7 +1805,7 @@ window.__ModuleLoader__.load({
     z-index: 1200;
     width: max-content;
     min-width: min(316px, calc(100vw - 24px));
-    max-width: min(432px, calc(100vw - 24px));
+    max-width: min(404px, calc(100vw - 24px));
     border-radius: var(--dsw-radius-lg, 16px);
     background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-2));
     backdrop-filter: var(--dsw-menu-backdrop-filter, blur(40px) saturate(150%));
@@ -1893,7 +1824,7 @@ window.__ModuleLoader__.load({
   .xr-panel-inner {
     display: flex;
     flex-direction: column;
-    gap: 13px;
+    gap: 12px;
     padding: 13px 15px 12px;
     --xr-ink: var(--dsw-alias-label-tertiary);
   }
@@ -1907,31 +1838,22 @@ window.__ModuleLoader__.load({
   .xr-head {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 8px;
   }
-
-  .xr-head-mark { display: inline-flex; color: var(--xr-ink); }
-  .xr-head-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 
   .xr-title {
     margin: 0;
+    margin-right: auto;
     font-size: 13px;
     font-weight: 600;
     letter-spacing: -0.01em;
     color: var(--dsw-alias-label-primary);
   }
 
-  .xr-subtitle {
-    margin: 0;
-    font-size: 11px;
-    color: var(--dsw-alias-label-tertiary);
-  }
-
   .xr-badge {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    margin-left: auto;
     padding: 2px 7px;
     border-radius: 999px;
     font-size: 10px;
@@ -1973,9 +1895,8 @@ window.__ModuleLoader__.load({
 
   .xr-hero {
     display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 12px;
+    flex-direction: column;
+    gap: 3px;
   }
 
   .xr-hero-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -2007,44 +1928,6 @@ window.__ModuleLoader__.load({
     font-size: 11px;
     color: var(--dsw-alias-label-secondary);
     font-variant-numeric: tabular-nums;
-  }
-
-  .xr-hero-note { font-size: 10px; color: var(--dsw-alias-label-tertiary); }
-
-  .xr-hero-gauge {
-    position: relative;
-    display: flex;
-    flex: 0 0 auto;
-    flex-direction: column;
-    align-items: center;
-    width: 78px;
-  }
-
-  .xr-gauge { width: 60px; height: 38px; overflow: visible; }
-  .xr-gauge-track { stroke: var(--dsw-alias-border-l2); }
-
-  .xr-gauge-fill {
-    stroke: var(--dsw-alias-state-business-primary);
-    transition: stroke-dasharray 420ms cubic-bezier(0.22, 1, 0.36, 1), stroke 220ms ease;
-  }
-
-  .xr-gauge[data-level='warn'] .xr-gauge-fill { stroke: var(--dsw-alias-state-warn-primary); }
-  .xr-gauge[data-level='danger'] .xr-gauge-fill { stroke: var(--dsw-alias-state-error-primary); }
-
-  .xr-gauge-value {
-    position: absolute;
-    top: 19px;
-    font-size: 12px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    color: var(--dsw-alias-label-primary);
-  }
-
-  .xr-gauge-label {
-    margin-top: -1px;
-    font-size: 10px;
-    color: var(--dsw-alias-label-tertiary);
-    white-space: nowrap;
   }
 
   /* ---- sections ---------------------------------------------------- */
@@ -2166,14 +2049,27 @@ window.__ModuleLoader__.load({
 
   .xr-row[data-muted='true'] .xr-row-value { color: var(--dsw-alias-label-tertiary); }
 
-  .xr-meter {
+  .xr-ctx {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 2px;
+    font-size: 11px;
+    color: var(--dsw-alias-label-tertiary);
+  }
+
+  .xr-ctx-label { flex: 0 0 auto; }
+
+  .xr-ctx-track {
+    flex: 1 1 auto;
+    min-width: 48px;
     height: 4px;
     border-radius: 999px;
     background: color-mix(in srgb, var(--dsw-alias-border-l2) 90%, transparent);
     overflow: hidden;
   }
 
-  .xr-meter-fill {
+  .xr-ctx-fill {
     display: block;
     height: 100%;
     border-radius: inherit;
@@ -2181,14 +2077,20 @@ window.__ModuleLoader__.load({
     transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1), background 220ms ease;
   }
 
-  .xr-meter[data-level='warn'] .xr-meter-fill { background: var(--dsw-alias-state-warn-primary); }
-  .xr-meter[data-level='danger'] .xr-meter-fill { background: var(--dsw-alias-state-error-primary); }
+  .xr-ctx[data-level='warn'] .xr-ctx-fill { background: var(--dsw-alias-state-warn-primary); }
+  .xr-ctx[data-level='danger'] .xr-ctx-fill { background: var(--dsw-alias-state-error-primary); }
+
+  .xr-ctx-value {
+    flex: 0 0 auto;
+    font-variant-numeric: tabular-nums;
+    color: var(--dsw-alias-label-secondary);
+  }
 
   /* ---- steps ------------------------------------------------------- */
 
   .xr-step-cols {
     display: grid;
-    grid-template-columns: 52px 1fr 44px 44px;
+    grid-template-columns: 1fr 56px 56px;
     align-items: center;
     gap: 8px;
     padding: 0 6px 2px;
@@ -2219,7 +2121,7 @@ window.__ModuleLoader__.load({
 
   .xr-step {
     display: grid;
-    grid-template-columns: 52px 1fr 44px 44px;
+    grid-template-columns: 1fr 56px 56px;
     align-items: center;
     gap: 8px;
     width: 100%;
@@ -2253,33 +2155,8 @@ window.__ModuleLoader__.load({
     color: var(--dsw-alias-label-primary);
   }
 
-  .xr-step-est {
-    font-size: 9px;
-    font-weight: 400;
-    color: var(--dsw-alias-label-tertiary);
-  }
-
-  .xr-step-track {
-    position: relative;
-    height: 3px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--dsw-alias-border-l2) 80%, transparent);
-    overflow: hidden;
-  }
-
-  .xr-step-fill {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: linear-gradient(90deg,
-      color-mix(in srgb, var(--xr-ink) 45%, transparent),
-      var(--xr-ink));
-    transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
   .xr-step-tok,
   .xr-step-ttft {
-    width: 44px;
     text-align: right;
     color: var(--dsw-alias-label-tertiary);
   }
@@ -2295,17 +2172,13 @@ window.__ModuleLoader__.load({
   /* ---- footer ------------------------------------------------------ */
 
   .xr-foot {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
+    display: block;
     padding-top: 8px;
     border-top: 1px solid color-mix(in srgb, var(--dsw-alias-border-l1) 70%, transparent);
   }
 
-  .xr-calib { font-size: 10px; color: var(--dsw-alias-state-success-primary); }
-  .xr-calib[data-cold='true'] { color: var(--dsw-alias-label-tertiary); }
-
   .xr-foot-note {
+    display: block;
     font-size: 10px;
     line-height: 1.5;
     color: var(--dsw-alias-label-tertiary);
@@ -2332,16 +2205,13 @@ window.__ModuleLoader__.load({
 
   @media (prefers-reduced-motion: reduce) {
     .xr-mark-bar,
-    .xr-live-dot,
     .xr-badge-dot,
     .xr-flow-head,
     .xr-flow-sheen,
     .xr-flow-sweep,
     .xr-panel { animation: none !important; }
     .xr-chevron,
-    .xr-meter-fill,
-    .xr-gauge-fill,
-    .xr-step-fill,
+    .xr-ctx-fill,
     .xr-step,
     .xr-scrub { transition: none !important; }
   }

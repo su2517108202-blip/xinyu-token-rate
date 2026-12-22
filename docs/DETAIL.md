@@ -8,7 +8,9 @@ session already loaded — no extra requests, no telemetry, no stored history.
 ## What it shows
 
 The dock is one row: state mark, rate, an 8-second throughput curve, and the
-readings that explain the number.
+readings that explain the number. TTFT only appears once a step has settled;
+while the model is writing, the space goes to the current step instead of a
+stale first-token time.
 
 | Reading | Meaning |
 | --- | --- |
@@ -23,6 +25,9 @@ readings that explain the number.
 
 - Press the dock anywhere to open the detail panel; press it again, `Escape`, or
   outside the panel to close it.
+- The panel keeps one hero reading, one curve and one usage block: the context
+  gauge is a single inline row, mean and peak live in the curve header, and the
+  recent-steps table is three columns (rate, output, TTFT) without per-row bars.
 - Drag across the curve to read the rate of any one bucket, then release to
   return to the window average and peak.
 - Press a row under **Recent steps** to pin that step to the hero reading;
