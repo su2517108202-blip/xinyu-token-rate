@@ -35,7 +35,7 @@ stale first-token time.
   truncate with the full text on hover.
 - Drag across the curve to read the rate of any one bucket, then release to
   return to the window average and peak.
-- One run scrolls continuously: writing, waiting and tool calls never reset the curve, so earlier blue and amber segments stay in the last 8 seconds; settling freezes it and the next run starts fresh.
+- One run scrolls continuously: writing, waiting and tool calls never reset the curve, so earlier blue and amber segments stay in the last 8 seconds; settling freezes it and the next run starts fresh. Reopening a settled session without live samples replaces the curve with a summary of up to the latest 40 measurable steps, labelled “last N steps / latest” with scrubbing disabled.
 - The bar stays 36 px at every width, drops chips from right to left on narrow
   windows, and honours `prefers-reduced-motion`.
 

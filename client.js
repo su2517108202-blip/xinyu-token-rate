@@ -68,6 +68,8 @@ window.__ModuleLoader__.load({
       'panel.flow.title': '吞吐曲线',
       'panel.flow.ago': '8 秒前',
       'panel.flow.now': '现在',
+      'panel.flow.summaryAgo': '近 {count} 步',
+      'panel.flow.summaryNow': '最近',
       'panel.flow.scrub': '{rate} · {ago}前',
       'panel.flow.avg': '均值 {value}',
       'panel.flow.peak': '峰值 {value}',
@@ -123,6 +125,8 @@ window.__ModuleLoader__.load({
       'panel.flow.title': 'Throughput',
       'panel.flow.ago': '8s ago',
       'panel.flow.now': 'now',
+      'panel.flow.summaryAgo': 'last {count} steps',
+      'panel.flow.summaryNow': 'latest',
       'panel.flow.scrub': '{rate} · {ago} ago',
       'panel.flow.avg': 'avg {value}',
       'panel.flow.peak': 'peak {value}',
@@ -943,7 +947,7 @@ window.__ModuleLoader__.load({
 
     function PanelBody({ model, t, close }) {
       const {
-        state, liveRate, last, meter, usage, context, calibration, errorText,
+        state, liveRate, last, meter, chart, usage, context, calibration, errorText,
       } = model
 
       const view = last
@@ -955,19 +959,21 @@ window.__ModuleLoader__.load({
        * the footer swaps its average/peak for that bucket's own reading — the
        * chart becomes queryable instead of only decorative.
        */
-      const bars = meter.bars
+      const bars = chart.bars
+      const summary = chart.summary
+      const peak = summary ? Math.max(...bars) : meter.peak
       const [hovered, setHovered] = React.useState(null)
       const onScrub = React.useCallback(event => {
-        if (bars.length < 2) return
+        if (summary || bars.length < 2) return
         const node = event.currentTarget
         const rect = node.getBoundingClientRect()
         if (rect.width <= 0) return
         const ratio = clamp((event.clientX - rect.left) / rect.width, 0, 1)
         const index = clamp(Math.round(ratio * (bars.length - 1)), 0, bars.length - 1)
         setHovered({ index, percent: (index / Math.max(1, bars.length - 1)) * 100 })
-      }, [bars])
+      }, [bars, summary])
       const stopScrub = React.useCallback(() => setHovered(null), [])
-      const scrub = hovered === null || hovered.index >= bars.length ? null : {
+      const scrub = summary || hovered === null || hovered.index >= bars.length ? null : {
         value: bars[hovered.index],
         age: (bars.length - 1 - hovered.index) * BAR_MS,
         percent: hovered.percent,
@@ -993,8 +999,8 @@ window.__ModuleLoader__.load({
               ? t('panel.hero.subIdle')
               : t('panel.hero.subLast', { tokens: formatTokens(view.output), elapsed: formatDuration(view.decode) })
 
-      const avg = meter.bars.length > 0
-        ? meter.bars.reduce((sum, value) => sum + value, 0) / meter.bars.length
+      const avg = bars.length > 0
+        ? bars.reduce((sum, value) => sum + value, 0) / bars.length
         : null
 
       const sessionRows = usage === null
@@ -1036,12 +1042,12 @@ window.__ModuleLoader__.load({
             h('span', null, t('panel.flow.title')),
             h('span', { className: 'xr-sec-meta' },
               scrub === null
-                ? (avg === null && meter.peak <= 0 ? null : h('span', { className: 'xr-flow-stats' },
+                ? (avg === null && peak <= 0 ? null : h('span', { className: 'xr-flow-stats' },
                   avg === null ? null : h('span', { key: 'avg', className: 'xr-flow-stat' },
                     t('panel.flow.avg', { value: formatRate(avg) ?? '—' })),
-                  meter.peak > 0
+                  peak > 0
                     ? h('span', { key: 'peak', className: 'xr-flow-stat' },
-                      t('panel.flow.peak', { value: formatRate(meter.peak) ?? '—' }))
+                      t('panel.flow.peak', { value: formatRate(peak) ?? '—' }))
                     : null))
                 : h('span', { className: 'xr-flow-stat xr-flow-scrub-stat' },
                   t('panel.flow.scrub', {
@@ -1054,7 +1060,7 @@ window.__ModuleLoader__.load({
             onPointerLeave: stopScrub,
             onPointerCancel: stopScrub,
           },
-          h(FlowField, { bars, tones: meter.tones, live: state === 'streaming', state, height: 58, dense: true }),
+          h(FlowField, { bars, tones: chart.tones, live: state === 'streaming', state, height: 58, dense: true }),
           scrub === null
             ? null
             : h('span', {
@@ -1063,8 +1069,10 @@ window.__ModuleLoader__.load({
               'aria-hidden': 'true',
             })),
           h('div', { className: 'xr-flow-foot' },
-            h('span', { className: 'xr-flow-ago' }, t('panel.flow.ago')),
-            h('span', { className: 'xr-flow-now' }, t('panel.flow.now')))),
+            h('span', { className: 'xr-flow-ago' },
+              summary ? t('panel.flow.summaryAgo', { count: bars.length }) : t('panel.flow.ago')),
+            h('span', { className: 'xr-flow-now' },
+              summary ? t('panel.flow.summaryNow') : t('panel.flow.now')))),
 
         sessionRows.length === 0 && context === null ? null : h('section', { className: 'xr-sec' },
           sessionRows.length === 0 ? null : h('div', { className: 'xr-sec-head' },
@@ -1216,6 +1224,23 @@ window.__ModuleLoader__.load({
               ? 'error'
               : last !== null ? 'settled' : 'idle'
 
+      /**
+       * Replayed or reopened sessions have no live buckets. Once settled,
+       * summarize the latest measurable steps instead of leaving the curve
+       * empty; a run that was watched live keeps its own timeline.
+       */
+      const summaryBars = React.useMemo(() => {
+        if (state !== 'settled' || meter.bars.length >= 2) return EMPTY_NODES
+        return recentSteps(nodes, BAR_COUNT)
+          .map(step => step.rate)
+          .filter(rate => rate !== null)
+          .reverse()
+      }, [state, meter.bars.length, nodes])
+      const summaryCurve = summaryBars.length >= 2
+      const chart = summaryCurve
+        ? { bars: summaryBars, tones: summaryBars.map(() => 'live'), summary: true }
+        : { bars: meter.bars, tones: meter.tones, summary: false }
+
       const liveRate = state === 'streaming' && streamed > 0 ? meter.rate : null
       const heroValue = state === 'streaming'
         ? (streamed > 0 ? liveRate : 0)
@@ -1335,7 +1360,7 @@ window.__ModuleLoader__.load({
       }
 
       const model = {
-        state, liveRate, last, meter, usage, context, calibration, errorText,
+        state, liveRate, last, meter, chart, usage, context, calibration, errorText,
       }
 
       const reading = state === 'streaming' ? formatRate(liveRate) : null
@@ -1382,8 +1407,8 @@ window.__ModuleLoader__.load({
           })),
         h('span', { className: 'xr-flow-slot', 'aria-hidden': 'true' },
           h(FlowField, {
-            bars: meter.bars,
-            tones: meter.tones,
+            bars: chart.bars,
+            tones: chart.tones,
             live: state === 'streaming',
             state,
           })),
@@ -1850,10 +1875,11 @@ window.__ModuleLoader__.load({
   .xr-panel-inner {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 9px;
     box-sizing: border-box;
     height: 484px;
     padding: 13px 15px 12px;
+    line-height: 1.25;
     --xr-ink: var(--dsw-alias-label-tertiary);
   }
 
@@ -2132,7 +2158,8 @@ window.__ModuleLoader__.load({
   .xr-step-cols .xr-step-tok,
   .xr-step-cols .xr-step-ttft { width: auto; }
 
-  .xr-sec-steps { gap: 3px; min-height: 62px; }
+  .xr-sec { flex: 0 0 auto; }
+  .xr-sec-steps { gap: 3px; min-height: 72px; }
 
   .xr-step-detail {
     padding: 0 6px;
