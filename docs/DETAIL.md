@@ -27,7 +27,9 @@ stale first-token time.
   outside the panel to close it.
 - The panel keeps one hero reading, one curve and one usage block: the context
   gauge is a single inline row, mean and peak live in the curve header, and the
-  last-step row shows just rate, output and TTFT. It stays 404 × 484 px on
+  last-step row shows just rate, output and TTFT. Once settled, one compact line
+  below it adds the provider-reported input tokens, cache hit and total step
+  duration. It stays 404 × 484 px on
   desktop (narrowing to the viewport), so state changes, errors and steps
   appearing or disappearing never resize it; errors share the footer line and
   truncate with the full text on hover.

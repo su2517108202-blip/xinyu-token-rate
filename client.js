@@ -84,6 +84,7 @@ window.__ModuleLoader__.load({
       'panel.col.rate': '速率',
       'panel.col.tokens': '输出',
       'panel.col.ttft': '首字',
+      'panel.stepDetail': '输入 {input} · 缓存 {cache} · 总耗时 {total}',
       'panel.stepTitle': '第 {turn} 轮 · 第 {step} 步',
       'panel.footnote': '≈ 为估算值 · 已按本会话 {samples} 个已结算步骤校准，结算后以服务端用量为准',
       'panel.footnoteCold': '≈ 为估算值 · 尚无已结算样本，结算后以服务端用量为准',
@@ -138,6 +139,7 @@ window.__ModuleLoader__.load({
       'panel.col.rate': 'Rate',
       'panel.col.tokens': 'Out',
       'panel.col.ttft': 'TTFT',
+      'panel.stepDetail': 'In {input} · cache {cache} · total {total}',
       'panel.stepTitle': 'Turn {turn} · step {step}',
       'panel.footnote': '≈ estimated · calibrated on {samples} settled steps of this session; settled turns use provider usage',
       'panel.footnoteCold': '≈ estimated · no settled sample yet; settled turns use provider usage',
@@ -426,7 +428,13 @@ window.__ModuleLoader__.load({
       const rate = decode !== null && decode >= RATE_MIN_DECODE && output !== null && output >= RATE_MIN_OUTPUT
         ? output / (decode / 1_000)
         : null
-      return { turn: node.turn, step: node.step, ttft, ttftApprox, decode, output, rate, approx }
+      const total = start !== null && done !== null ? Math.max(0, done - start) : null
+      const uncached = usage === null ? 0 : (readNumber(usage.uncachedInputTokens) ?? 0)
+      const cacheRead = usage === null ? 0 : (readNumber(usage.cacheReadTokens) ?? 0)
+      const cacheWrite = usage === null ? 0 : (readNumber(usage.cacheWriteTokens) ?? 0)
+      const billed = uncached + cacheRead + cacheWrite
+      const cacheHit = formatPercent(cacheRead, billed)
+      return { turn: node.turn, step: node.step, ttft, ttftApprox, decode, output, rate, approx, total, billed, cacheHit }
     }
 
     /** Newest settled steps that carry a measurable decode window. */
@@ -1091,7 +1099,14 @@ window.__ModuleLoader__.load({
               h('span', { className: 'xr-step-ttft' }, t('panel.col.ttft'))),
           last === null
             ? null
-            : h('ul', { className: 'xr-steps' }, h(StepRow, { step: last, t }))),
+            : h('ul', { className: 'xr-steps' }, h(StepRow, { step: last, t })),
+          last !== null && state === 'settled'
+            ? h('div', { className: 'xr-step-detail' }, t('panel.stepDetail', {
+              input: formatTokens(last.billed),
+              cache: last.cacheHit === null ? '—' : last.cacheHit + '%',
+              total: formatDuration(last.total),
+            }))
+            : null),
 
         h('footer', { className: 'xr-foot' },
           h('span', {
@@ -2118,6 +2133,17 @@ window.__ModuleLoader__.load({
   .xr-step-cols .xr-step-ttft { width: auto; }
 
   .xr-sec-steps { gap: 3px; min-height: 62px; }
+
+  .xr-step-detail {
+    padding: 0 6px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 10px;
+    line-height: 14px;
+    font-variant-numeric: tabular-nums;
+    color: var(--dsw-alias-label-tertiary);
+  }
 
   .xr-steps {
     display: flex;
