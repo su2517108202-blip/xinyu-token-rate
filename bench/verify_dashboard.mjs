@@ -7,7 +7,10 @@ const start = source.indexOf('    const CJK_CHAR')
 const end = source.indexOf('     * Hooks')
 if (start < 0 || end < 0) throw new Error('cannot locate pure-function block')
 const slice = source.slice(start, source.lastIndexOf('/*', end))
-const { recordedSteps, conversationTotal } = new Function(slice + '\nreturn { recordedSteps, conversationTotal }')()
+const {
+  recordedSteps, conversationTotal, recentSteps, stepReading, usageTotals,
+  formatPercent, formatTokens, formatDuration,
+} = new Function(slice + '\nreturn { recordedSteps, conversationTotal, recentSteps, stepReading, usageTotals, formatPercent, formatTokens, formatDuration }')()
 
 const at = time => ({ kind: 'assistant', turn: 1, step: 1, timing: { stepStartTime: time, completedTime: time + 1000 }, blocks: [] })
 const nodes = [
@@ -23,4 +26,23 @@ if (recordedSteps(nodes)[0].turn !== 2) throw new Error('recorded steps should b
 // turn 1: 0→6000 (6000), turn 2: 20000→21000 (1000); the user-idle gap is excluded.
 if (conversationTotal(nodes) !== 7000) throw new Error('conversation total should sum per-turn active spans')
 if (conversationTotal([]) !== 0) throw new Error('empty conversation should be zero')
-console.log('dashboard ok · recorded steps + per-turn elapsed')
+if (conversationTotal(nodes, 2000) !== 9000) throw new Error('conversation total should include the in-flight turn span')
+
+// inputTokens is the uncached input on providers that omit uncachedInputTokens.
+const inputOnly = { kind: 'assistant', turn: 1, step: 1, blocks: [], timing: { stepStartTime: 0, completedTime: 2000 }, usage: { inputTokens: 522, cacheReadTokens: 19072, outputTokens: 147 } }
+const reading = stepReading(inputOnly)
+if (reading.billed !== 19594 || reading.cacheHit !== '97') throw new Error('step reading should count inputTokens as uncached input')
+const totals = usageTotals(inputOnly.usage)
+if (totals.uncached !== 522 || totals.billed !== 19594 || totals.cacheHit !== '97') throw new Error('usage totals should count inputTokens as uncached input')
+
+// A short final step must stay the "last step" instead of showing an older, faster one.
+const measurable = { ...inputOnly, step: 1, usage: { inputTokens: 100, outputTokens: 200 }, timing: { stepStartTime: 0, firstTokenTime: 200, completedTime: 3200 } }
+const short = { ...inputOnly, step: 2, usage: { inputTokens: 100, outputTokens: 8 }, timing: { stepStartTime: 4000, firstTokenTime: 4200, completedTime: 5200 } }
+const latest = recentSteps([measurable, short], 1)[0]
+if (latest.step !== 2 || latest.rate !== null) throw new Error('recentSteps should keep the newest step even when its rate is unmeasurable')
+
+if (formatPercent(999, 1000) !== '99.9' || formatPercent(995, 1000) !== '99.5' || formatPercent(1000, 1000) !== '100') throw new Error('partial cache hit must never render as 100%')
+if (formatTokens(999.6) !== '1K' || formatTokens(999.4) !== '999' || formatTokens(999_999) !== '1M') throw new Error('token units should carry rounding into the next unit')
+if (formatDuration(999.6) !== '1.0s' || formatDuration(9_999) !== '10s' || formatDuration(59_999) !== '1m00s') throw new Error('duration should not round into an inconsistent boundary')
+
+console.log('dashboard ok · steps, elapsed, input usage, formatting')

@@ -433,7 +433,7 @@ window.__ModuleLoader__.load({
         ? output / (decode / 1_000)
         : null
       const total = start !== null && done !== null ? Math.max(0, done - start) : null
-      const uncached = usage === null ? 0 : (readNumber(usage.uncachedInputTokens) ?? 0)
+      const uncached = usage === null ? 0 : (readNumber(usage.uncachedInputTokens) ?? readNumber(usage.inputTokens) ?? 0)
       const cacheRead = usage === null ? 0 : (readNumber(usage.cacheReadTokens) ?? 0)
       const cacheWrite = usage === null ? 0 : (readNumber(usage.cacheWriteTokens) ?? 0)
       const billed = uncached + cacheRead + cacheWrite
@@ -441,23 +441,21 @@ window.__ModuleLoader__.load({
       return { turn: node.turn, step: node.step, ttft, ttftApprox, decode, output, rate, approx, total, billed, cacheHit }
     }
 
-    /** Newest settled steps that carry a measurable decode window. */
+    /**
+     * Newest settled steps that carry output tokens. A step too short to
+     * yield a trustworthy rate stays in the list with `rate: null`, so the
+     * hero never silently falls back to an older step while labelled "last".
+     */
     function recentSteps(nodes, limit) {
       const list = Array.isArray(nodes) ? nodes : EMPTY_NODES
       const out = []
-      const fallback = []
       for (let i = list.length - 1; i >= 0 && out.length < limit; i -= 1) {
         const node = list[i]
         if (node === null || typeof node !== 'object' || node.kind !== 'assistant') continue
         const reading = stepReading(node)
         if (reading.output === null || reading.output <= 0) continue
-        if (reading.rate === null) {
-          if (fallback.length < limit) fallback.push(reading)
-          continue
-        }
         out.push(reading)
       }
-      if (out.length === 0) return fallback
       return out
     }
 
@@ -479,7 +477,7 @@ window.__ModuleLoader__.load({
      * start to its last step completion. Tool calls between steps stay inside
      * that span; idle time waiting for the user between turns is not counted.
      */
-    function conversationTotal(nodes) {
+    function conversationTotal(nodes, liveSpan = 0) {
       const list = Array.isArray(nodes) ? nodes : EMPTY_NODES
       const turns = new Map()
       for (let i = 0; i < list.length; i += 1) {
@@ -500,6 +498,7 @@ window.__ModuleLoader__.load({
       turns.forEach(span => {
         if (span.start !== null && span.end !== null && span.end > span.start) total += span.end - span.start
       })
+      if (Number.isFinite(liveSpan) && liveSpan > 0) total += liveSpan
       return total
     }
 
@@ -524,10 +523,18 @@ window.__ModuleLoader__.load({
 
     function formatTokens(value) {
       if (!Number.isFinite(value) || value <= 0) return '0'
-      const scale = candidate => (candidate >= 100 ? String(Math.round(candidate)) : String(Math.round(candidate * 10) / 10))
-      if (value < 1_000) return String(Math.round(value))
-      if (value < 1_000_000) return scale(value / 1_000) + 'K'
-      return scale(value / 1_000_000) + 'M'
+      if (value < 1_000) {
+        const rounded = Math.round(value)
+        return rounded < 1_000 ? String(rounded) : '1K'
+      }
+      if (value < 1_000_000) {
+        const k = value / 1_000
+        if (k < 100) return String(Math.round(k * 10) / 10) + 'K'
+        const rounded = Math.round(k)
+        return rounded >= 1_000 ? '1M' : String(rounded) + 'K'
+      }
+      const m = value / 1_000_000
+      return (m < 100 ? String(Math.round(m * 10) / 10) : String(Math.round(m))) + 'M'
     }
 
     function formatExact(value) {
@@ -544,10 +551,15 @@ window.__ModuleLoader__.load({
 
     function formatDuration(ms) {
       if (ms === null || !Number.isFinite(ms) || ms < 0) return '—'
-      if (ms < 1_000) return Math.round(ms) + 'ms'
-      if (ms < 10_000) return (ms / 1_000).toFixed(1) + 's'
-      if (ms < 60_000) return Math.round(ms / 1_000) + 's'
+      if (ms < 1_000) {
+        const rounded = Math.round(ms)
+        if (rounded < 1_000) return rounded + 'ms'
+        ms = 1_000
+      }
+      const tenths = Math.round(ms / 100)
+      if (tenths < 100) return (tenths / 10).toFixed(1) + 's'
       const whole = Math.round(ms / 1_000)
+      if (whole < 60) return whole + 's'
       return Math.floor(whole / 60) + 'm' + String(whole % 60).padStart(2, '0') + 's'
     }
 
@@ -555,13 +567,14 @@ window.__ModuleLoader__.load({
     function formatPercent(part, whole) {
       if (!Number.isFinite(part) || !Number.isFinite(whole) || whole <= 0) return null
       const tenths = Math.round((part / whole) * 1_000) / 10
-      if (tenths >= 100 && part < whole) return '99.9'
-      return String(Math.round(tenths))
+      const rounded = Math.round(tenths)
+      if (rounded >= 100 && part < whole) return tenths >= 100 ? '99.9' : tenths.toFixed(1)
+      return String(rounded)
     }
 
     function usageTotals(usage) {
       if (usage === null || typeof usage !== 'object') return null
-      const uncached = readNumber(usage.uncachedInputTokens) ?? 0
+      const uncached = readNumber(usage.uncachedInputTokens) ?? readNumber(usage.inputTokens) ?? 0
       const cacheRead = readNumber(usage.cacheReadTokens) ?? 0
       const cacheWrite = readNumber(usage.cacheWriteTokens) ?? 0
       const output = readNumber(usage.outputTokens) ?? 0
@@ -999,13 +1012,13 @@ window.__ModuleLoader__.load({
         if (rect.width <= 0) return
         const ratio = clamp((event.clientX - rect.left) / rect.width, 0, 1)
         const index = clamp(Math.round(ratio * (bars.length - 1)), 0, bars.length - 1)
-        setHovered({ index, percent: (index / Math.max(1, bars.length - 1)) * 100 })
+        setHovered({ index })
       }, [bars])
       const stopScrub = React.useCallback(() => setHovered(null), [])
       const scrub = hovered === null || hovered.index >= bars.length ? null : {
         value: bars[hovered.index],
         age: summary ? null : (bars.length - 1 - hovered.index) * BAR_MS,
-        percent: hovered.percent,
+        percent: (hovered.index / Math.max(1, bars.length - 1)) * 100,
         step: summary ? (stepPoints[hovered.index] ?? null) : null,
       }
       const stepScrub = scrub === null ? null : scrub.step
@@ -1226,7 +1239,6 @@ window.__ModuleLoader__.load({
 
       const last = React.useMemo(() => recentSteps(nodes, 1)[0] ?? null, [nodes])
       const steps = React.useMemo(() => recordedSteps(nodes), [nodes])
-      const recordedTotal = React.useMemo(() => conversationTotal(nodes), [nodes])
 
       /** Start of the newest turn — the clock the waiting state counts from. */
       const turnStart = React.useMemo(() => {
@@ -1255,8 +1267,9 @@ window.__ModuleLoader__.load({
       const waitAnchor = turnStart === null
         ? lastCompleted
         : lastCompleted === null ? turnStart : Math.max(turnStart, lastCompleted)
-      const waited = useElapsed(waiting, waitAnchor)
-      const toolingFor = useElapsed(tooling, waitAnchor)
+      const runningFor = useElapsed(running, waitAnchor)
+      const waited = waiting ? runningFor : null
+      const toolingFor = tooling ? runningFor : null
 
       const state = streaming
         ? 'streaming'
@@ -1291,7 +1304,12 @@ window.__ModuleLoader__.load({
         ? { bars: meter.bars, tones: meter.tones, summary: false }
         : summaryChart
 
-      const total = recordedTotal + (state === 'streaming' ? meter.elapsed : 0)
+      // Include the whole in-flight turn — waiting, tooling and streaming alike —
+      // so the elapsed figure does not stall during a tool call and jump at settle.
+      const total = React.useMemo(
+        () => conversationTotal(nodes, running && runningFor !== null ? runningFor : 0),
+        [nodes, running, runningFor],
+      )
 
       const liveRate = state === 'streaming' && streamed > 0 ? meter.rate : null
       const heroValue = state === 'streaming'
