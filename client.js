@@ -152,8 +152,8 @@ window.__ModuleLoader__.load({
     const CJK_CHAR = /[\u3000-\u303F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/
     const NARROW_WEIGHT = 0.25
 
-    /** Sampling cadence of the live meter. */
-    const SAMPLE_MS = 150
+    /** Sampling cadence of the live meter; one tick is also one curve bucket. */
+    const SAMPLE_MS = 200
     const WINDOW_MS = 1_000
     const BAR_MS = 200
     const BAR_COUNT = 40
@@ -207,8 +207,8 @@ window.__ModuleLoader__.load({
     const WAVE_W = 240
     const WAVE_H = 22
 
-    const EMPTY_METER = { live: false, rate: null, bars: EMPTY_BARS(), peak: 0, tokens: 0, elapsed: 0 }
     const EMPTY_NODES = []
+    const EMPTY_METER = { live: false, rate: null, bars: EMPTY_BARS(), tones: EMPTY_NODES, peak: 0, tokens: 0, elapsed: 0 }
 
     function EMPTY_BARS() {
       return []
@@ -521,26 +521,35 @@ window.__ModuleLoader__.load({
      * ------------------------------------------------------------------ */
 
     /**
-     * Live throughput sampler. Token estimates are monotonic inside a step, so
-     * the rate is the gain across the newest one-second window; every 200 ms a
-     * bucket is appended to the waveform ring. Rates below a half-window of
-     * evidence stay `null` instead of spiking on three samples.
+     * Live throughput sampler. It runs for the whole running episode (streaming,
+     * waiting and tooling) so the curve is one continuous timeline: every tick
+     * appends one 200 ms bucket, tagged blue while tokens flow and amber with a
+     * zero rate otherwise. A new streaming step restarts only the one-second rate
+     * window; earlier buckets stay in place until they scroll out of the ring.
+     * Rates below a half-window of evidence stay `null` instead of spiking.
      */
-    function useThroughput(active, stepKey, tokens) {
+    function useThroughput(phase, stepKey, tokens) {
       const tokensRef = React.useRef(tokens)
       tokensRef.current = tokens
+      const liveRef = React.useRef({ phase, stepKey })
+      liveRef.current = { phase, stepKey }
       const [meter, setMeter] = React.useState(EMPTY_METER)
+      const active = phase !== null
 
       React.useEffect(() => {
         if (!active) {
           setMeter(previous => (previous.live ? { ...previous, live: false, rate: null } : previous))
           return undefined
         }
-        const origin = Date.now()
+        setMeter(previous => (previous === EMPTY_METER ? previous : EMPTY_METER))
         const state = {
-          stamps: [{ time: origin, tokens: tokensRef.current }],
+          stamps: [],
+          stepAt: Date.now(),
+          stepKey: '',
+          phase: '',
           bars: [],
-          barAt: origin,
+          tones: [],
+          barAt: Date.now(),
           barTokens: tokensRef.current,
           peak: 0,
         }
@@ -549,25 +558,48 @@ window.__ModuleLoader__.load({
         const tick = () => {
           if (!alive) return
           const now = Date.now()
-          const current = tokensRef.current
-          state.stamps.push({ time: now, tokens: current })
-          while (state.stamps.length > 2 && now - state.stamps[0].time > WINDOW_MS) state.stamps.shift()
-          const oldest = state.stamps[0]
-          const span = now - oldest.time
-          const gained = current - oldest.tokens
-          const rate = span >= WINDOW_MS * 0.4 && gained >= 0 ? gained / (span / 1_000) : null
-          const sinceBucket = now - state.barAt
-          if (sinceBucket >= BAR_MS) {
-            const bucket = Math.max(0, (current - state.barTokens) / (sinceBucket / 1_000))
-            state.bars = state.bars.concat(bucket).slice(-BAR_COUNT)
-            if (bucket > state.peak) state.peak = bucket
+          const currentPhase = liveRef.current.phase
+          const currentStepKey = liveRef.current.stepKey
+          const streaming = currentPhase === 'streaming'
+          const current = streaming ? tokensRef.current : 0
+          if (streaming && (state.phase !== 'streaming' || state.stepKey !== currentStepKey)) {
+            state.stepKey = currentStepKey
+            state.stepAt = now
             state.barAt = now
             state.barTokens = current
+            state.stamps = [{ time: now, tokens: current }]
+          } else if (streaming) {
+            state.stamps.push({ time: now, tokens: current })
+            while (state.stamps.length > 2 && now - state.stamps[0].time > WINDOW_MS) state.stamps.shift()
           }
-          // A hidden window cannot show the bar, so the ~7 renders per second are
-          // pure waste there; keep sampling time but skip the commit.
+          state.phase = currentPhase
+          const oldest = state.stamps[0]
+          const span = oldest === undefined ? 0 : now - oldest.time
+          const gained = oldest === undefined ? 0 : current - oldest.tokens
+          const rate = streaming && span >= WINDOW_MS * 0.4 && gained >= 0 ? gained / (span / 1_000) : null
+          const sinceBucket = now - state.barAt
+          if (sinceBucket >= SAMPLE_MS) {
+            const bucket = streaming
+              ? Math.max(0, (current - state.barTokens) / (sinceBucket / 1_000))
+              : 0
+            state.bars = state.bars.concat(bucket).slice(-BAR_COUNT)
+            state.tones = state.tones.concat(streaming ? 'live' : 'wait').slice(-BAR_COUNT)
+            state.barAt = now
+            state.barTokens = current
+            state.peak = Math.max(0, ...state.bars)
+          }
+          // A hidden window cannot show the bar, so these renders are pure waste
+          // there; keep sampling time but skip the commit.
           if (!document.hidden) {
-            setMeter({ live: true, rate, bars: state.bars, peak: state.peak, tokens: current, elapsed: now - origin })
+            setMeter({
+              live: true,
+              rate,
+              bars: state.bars,
+              tones: state.tones,
+              peak: state.peak,
+              tokens: current,
+              elapsed: streaming ? now - state.stepAt : 0,
+            })
           }
           timer = setTimeout(tick, SAMPLE_MS)
         }
@@ -576,7 +608,7 @@ window.__ModuleLoader__.load({
           alive = false
           if (timer !== undefined) clearTimeout(timer)
         }
-      }, [active, stepKey])
+      }, [active])
 
       return meter
     }
@@ -793,7 +825,7 @@ window.__ModuleLoader__.load({
      *     is stretched with `preserveAspectRatio="none"`, which would squash a
      *     circle into an ellipse.
      */
-    const FlowField = React.memo(function FlowField({ bars, live, state, height, dense }) {
+    const FlowField = React.memo(function FlowField({ bars, tones, live, state, height, dense }) {
       const style = height === undefined ? undefined : { height }
       const empty = bars.length < 2
       const points = empty ? EMPTY_NODES : wavePoints(bars)
@@ -802,6 +834,32 @@ window.__ModuleLoader__.load({
       const head = empty ? null : points[points.length - 1]
       const gradient = 'xr-flow-' + (dense ? 'panel' : 'dock')
       const stroke = 'xr-flow-line-' + (dense ? 'panel' : 'dock')
+      const paint = tone => tone === 'live'
+        ? 'var(--dsw-alias-state-business-primary)'
+        : 'var(--dsw-alias-state-warn-primary)'
+      const stops = []
+      if (!empty) {
+        const last = bars.length - 1
+        const boundary = index => (index + 0.5) / last
+        const push = (offset, tone, opacity) => stops.push(h('stop', {
+          key: 'edge-' + stops.length,
+          offset,
+          stopColor: paint(tone),
+          stopOpacity: opacity,
+        }))
+        push(0, tones[0], 0)
+        push(Math.min(0.06, boundary(0)), tones[0], 0.95)
+        for (let i = 0; i < last; i += 1) {
+          if (tones[i] === tones[i + 1]) continue
+          const at = boundary(i)
+          push(at, tones[i], 0.95)
+          push(at, tones[i + 1], 0.95)
+        }
+        let lastStart = last
+        while (lastStart > 0 && tones[lastStart - 1] === tones[last]) lastStart -= 1
+        push(Math.max(0.94, lastStart > 0 ? boundary(lastStart - 1) : 0), tones[last], 0.95)
+        push(1, tones[last], 0)
+      }
 
       return h('span', {
         className: 'xr-flow',
@@ -831,11 +889,7 @@ window.__ModuleLoader__.load({
             id: stroke,
             gradientUnits: 'userSpaceOnUse',
             x1: '0', y1: '0', x2: String(WAVE_W), y2: '0',
-          },
-          h('stop', { offset: '0', className: 'xr-flow-edge-a' }),
-          h('stop', { offset: '0.06', className: 'xr-flow-edge-b' }),
-          h('stop', { offset: '0.94', className: 'xr-flow-edge-b' }),
-          h('stop', { offset: '1', className: 'xr-flow-edge-a' }))),
+          }, stops)),
         h('path', { className: 'xr-flow-area', d: area, fill: 'url(#' + gradient + ')' }),
         h('path', {
           className: 'xr-flow-line',
@@ -992,7 +1046,7 @@ window.__ModuleLoader__.load({
             onPointerLeave: stopScrub,
             onPointerCancel: stopScrub,
           },
-          h(FlowField, { bars, live: state === 'streaming', state, height: 58, dense: true }),
+          h(FlowField, { bars, tones: meter.tones, live: state === 'streaming', state, height: 58, dense: true }),
           scrub === null
             ? null
             : h('span', {
@@ -1091,7 +1145,19 @@ window.__ModuleLoader__.load({
         () => (partial === null ? 0 : estimateTokens(partial.blocks, calibration)),
         [partial, calibration],
       )
-      const meter = useThroughput(streaming, stepKey, streamed)
+      /**
+       * A turn spends time in tool calls between steps. That is neither
+       * "streaming" nor "waiting for the first token", and it is the reason a
+       * plain `running && !partial` test shows a stale 60-minute wait clock
+       * while the agent is actually working.
+       */
+      const runningCalls = legacy === null || legacy === undefined || legacy.runningCalls === undefined
+        ? EMPTY_NODES
+        : legacy.runningCalls
+      const tooling = running && partial === null && runningCalls.length > 0
+      const waiting = running && partial === null && !tooling
+      const phase = streaming ? 'streaming' : tooling ? 'tooling' : waiting ? 'waiting' : null
+      const meter = useThroughput(phase, stepKey, streamed)
 
       const last = React.useMemo(() => recentSteps(nodes, 1)[0] ?? null, [nodes])
 
@@ -1105,18 +1171,6 @@ window.__ModuleLoader__.load({
         })
         return newest
       }, [turnTimings])
-
-      /**
-       * A turn spends time in tool calls between steps. That is neither
-       * "streaming" nor "waiting for the first token", and it is the reason a
-       * plain `running && !partial` test shows a stale 60-minute wait clock
-       * while the agent is actually working.
-       */
-      const runningCalls = legacy === null || legacy === undefined || legacy.runningCalls === undefined
-        ? EMPTY_NODES
-        : legacy.runningCalls
-      const tooling = running && partial === null && runningCalls.length > 0
-      const waiting = running && partial === null && !tooling
 
       /** Newest completed step — the boundary the interlude clock starts from. */
       const lastCompleted = React.useMemo(() => {
@@ -1313,7 +1367,8 @@ window.__ModuleLoader__.load({
           })),
         h('span', { className: 'xr-flow-slot', 'aria-hidden': 'true' },
           h(FlowField, {
-            bars: state === 'streaming' ? meter.bars : EMPTY_NODES,
+            bars: meter.bars,
+            tones: meter.tones,
             live: state === 'streaming',
             state,
           })),
@@ -1549,8 +1604,6 @@ window.__ModuleLoader__.load({
   }
 
   .xr-flow[data-state='idle']    { opacity: 0.5; }
-  .xr-flow[data-state='waiting'] { opacity: 0.72; }
-  .xr-flow[data-state='tooling'] { opacity: 0.6; }
 
   .xr-flow-svg {
     display: block;
@@ -1569,11 +1622,6 @@ window.__ModuleLoader__.load({
   .xr-flow-area { opacity: 0.5; }
   .xr-flow-stop-a { stop-color: var(--dsw-alias-label-primary); stop-opacity: 0.12; }
   .xr-flow-stop-b { stop-color: var(--dsw-alias-label-primary); stop-opacity: 0; }
-
-  /* The curve fades out at both ends through its own stroke gradient instead of
-     a mask on the container: same look, nothing to recomposite per frame. */
-  .xr-flow-edge-a { stop-color: currentColor; stop-opacity: 0; }
-  .xr-flow-edge-b { stop-color: currentColor; stop-opacity: 0.95; }
 
   .xr-flow-head {
     position: absolute;

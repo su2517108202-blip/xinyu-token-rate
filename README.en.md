@@ -14,9 +14,9 @@ One 36 px strip, aligned to the composer width. Left to right: a state mark, the
 
 | State | Reads | Notes |
 | --- | --- | --- |
-| Writing | live rate + sliding curve | Blue waveform tracking the last one-second window |
-| Waiting for first token | `0 tok/s` + `waiting 3.2s` | Amber; a ticked hairline baseline breathes |
-| Tool running | `0 tok/s` + `tool 9.4s` | No tokens are produced, so no fake spike from the previous step |
+| Writing | live rate + sliding curve | Blue waveform tracking the last one-second window, new samples appended at the end |
+| Waiting for first token | `0 tok/s` + `waiting 3.2s` | Zero-rate buckets append in amber to the same curve; earlier blue history stays |
+| Tool running | `0 tok/s` + `tool 9.4s` | No tokens are produced: only amber zero-rate buckets append, with no fake spike |
 | Settled | `≈212 tok/s` | Derived from the real usage the provider reported |
 | Idle | `—` | Completely static, 0% CPU |
 
@@ -25,7 +25,7 @@ One 36 px strip, aligned to the composer width. Left to right: a state mark, the
 ![Detail panel](docs/panel.png)
 
 - **Last step / live step** as the hero number with its output and elapsed time; the state badge sits in the header
-- **Throughput curve**: 8 seconds, one bucket per 0.2 s. Mean and peak sit in the section header and are replaced by the hovered bucket's rate and age while scrubbing
+- **Throughput curve**: 8 seconds, one bucket per 0.2 s. Blue segments are output and amber segments are waiting or tool calls, spliced in time order into one curve instead of recoloring the whole line. Mean and peak cover the visible buckets and are replaced by the hovered bucket's rate and age while scrubbing
 - **Session totals**: output, uncached input, cache read, cache write, cache hit rate; context pressure is a single inline progress row (percent + used / window)
 - **Last step**: a single settled step with its rate, output tokens and time to first token. `≈` marks estimates; one footer line states the calibration sample count and the settled replacement rule
 - **Fixed size**: the panel stays 404 × 484 px, narrowing to the viewport on small screens. State changes, errors and steps appearing or disappearing no longer resize it; errors share the footer line with the calibration note and truncate with the full text on hover
@@ -75,7 +75,7 @@ See [Benchmarks](#benchmarks) to reproduce this.
 
 ## Motion that does not cost a frame
 
-Every animation is a CSS compositor animation (`opacity` / `transform`). There is no canvas and no per-frame JavaScript. The only timer is a 150 ms sample, and it only runs while the model is producing tokens.
+Every animation is a CSS compositor animation (`opacity` / `transform`). There is no canvas and no per-frame JavaScript. The only timer is a 200 ms sample, and it runs only while the model is running (writing, waiting for the first token, tool calls); idle, settled and error stop it.
 
 | State | CPU delta (2× scale, GPU compositing, versus the same page without the plugin) |
 | --- | --- |
@@ -85,7 +85,7 @@ Every animation is a CSS compositor animation (`opacity` / `transform`). There i
 
 > On a 2× Retina display, a single 8 px dot doing the simplest `opacity` pulse already wakes the Chromium compositor for ~3% — that is the physical floor for keeping any live feedback. With "reduce motion" enabled in the OS, everything drops to zero.
 
-Memory: V8 heap differs by **0.3 MB** from a build without the plugin, and it is one-time DOM and styles — the sliding window is truncated to 40 numbers and calibration scans at most 120 steps, so **it does not grow with conversation length**.
+Memory: V8 heap differs by **0.3 MB** from a build without the plugin, and it is one-time DOM and styles — the sliding window keeps 40 buckets (rate + segment color) and calibration scans at most 120 steps, so **it does not grow with conversation length**.
 
 ## Compatibility
 

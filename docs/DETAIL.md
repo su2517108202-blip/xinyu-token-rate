@@ -15,7 +15,7 @@ stale first-token time.
 | Reading | Meaning |
 | --- | --- |
 | **Rate** | Completion tokens per second over the newest one-second window while streaming, then the settled value the provider reported |
-| **Curve** | 40 buckets of 200 ms, self-scaled to the observed band so a steady stream still shows its shape |
+| **Curve** | 40 buckets of 200 ms, colored segment by segment in one line (blue = writing, amber = waiting or tooling), self-scaled to the observed band |
 | **Step** | Output tokens of the current or last step |
 | **TTFT** | Time from step start to the first token; `≈` marks an estimate |
 | **Cache** | Share of billed prompt tokens served from cache |
@@ -33,6 +33,7 @@ stale first-token time.
   truncate with the full text on hover.
 - Drag across the curve to read the rate of any one bucket, then release to
   return to the window average and peak.
+- One run scrolls continuously: writing, waiting and tool calls never reset the curve, so earlier blue and amber segments stay in the last 8 seconds; settling freezes it and the next run starts fresh.
 - The bar stays 36 px at every width, drops chips from right to left on narrow
   windows, and honours `prefers-reduced-motion`.
 
@@ -54,16 +55,16 @@ provider-reported token count, so totals are exact even where the rate is not.
 ## How the motion runs
 
 Everything is composed CSS (`opacity`, `transform`) — no canvas, no per-frame
-JavaScript. The only clock is the 150 ms sample, and it runs only while the
-model is writing: idle, settled and error are completely still, at 0 % of the
+JavaScript. The only clock is the 200 ms sample, and it runs while the
+model is running (writing, waiting, tool calls): idle, settled and error are completely still, at 0 % of the
 main thread. When the window is hidden, samples are not even committed.
 
 - The reading eases only when its whole-number digits change, so it renders
   as often as you can actually see.
 - The dock keeps a single infinite loop; the other states are expressed with
   static opacity differences.
-- The curve fades at both ends through its stroke gradient rather than a
-  container mask, and the frosted layer stays on the floating panel only —
+- Segment colors and the fade at both ends are drawn by the stroke gradient,
+  not a container mask, and the frosted layer stays on the floating panel only —
   the bar itself uses the 94 %-opaque surface token.
 
 ## Cost
@@ -72,7 +73,7 @@ main thread. When the window is hidden, samples are not even committed.
 | --- | --- | --- |
 | idle / settled / error | **0 %** | completely still; nothing is animating |
 | writing | ~3–4 % | the curve and its head — the one loop that means "moving" |
-| waiting / tooling | ~3–4 % | the hairline breathing slowly |
+| waiting / tooling | ~3–4 % | an amber zero-rate segment appended every 200 ms |
 
 The memory cost is a fixed DOM and stylesheet; there is no structure that
 grows while the session runs. Figures are the per-tab delta at 2× scale with
