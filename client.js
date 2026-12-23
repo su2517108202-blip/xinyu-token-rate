@@ -66,15 +66,15 @@ window.__ModuleLoader__.load({
       'panel.hero.subLast': '{tokens} tok · 解码 {elapsed}',
       'panel.hero.subIdle': '开始一次对话即可看到实时速率',
       'panel.flow.title': '吞吐曲线',
-      'panel.flow.titleSummary': '各步速率',
+      'panel.flow.titleSummary': '每分钟速率',
       'panel.flow.ago': '8 秒前',
       'panel.flow.now': '现在',
-      'panel.flow.summaryAgo': '可测 {count} 步',
+      'panel.flow.summaryAgo': '可测 {count} 分钟',
       'panel.flow.summaryNow': '最近',
       'panel.flow.scrub': '{rate} · {ago}前',
       'panel.flow.avg': '均值 {value}',
       'panel.flow.peak': '峰值 {value}',
-      'panel.flow.hint': '悬停曲线查看每一步',
+      'panel.flow.hint': '悬停曲线查看每分钟',
       'panel.flow.hintLive': '悬停曲线查看瞬时速率',
       'panel.context': '上下文',
       'panel.contextOf': '{percent}% · {used} / {window}',
@@ -87,7 +87,7 @@ window.__ModuleLoader__.load({
       'panel.duration': '对话耗时',
       'panel.stepOut': '输出 {tokens} tok',
       'panel.stepReadout': '首字 {ttft} · 耗时 {total} · 输入 {input} · 缓存 {cache}',
-      'panel.stepTitle': '第 {turn} 轮 · 第 {step} 步',
+      'panel.minuteTitle': '{time} · {count} 步',
       'panel.footnote': '≈ 为估算值 · 已按本会话 {samples} 个已结算步骤校准，结算后以服务端用量为准',
       'panel.footnoteCold': '≈ 为估算值 · 尚无已结算样本，结算后以服务端用量为准',
       'panel.error': '本轮以错误结束：{message}',
@@ -123,15 +123,15 @@ window.__ModuleLoader__.load({
       'panel.hero.subLast': '{tokens} tok · {elapsed} decode',
       'panel.hero.subIdle': 'Send a message to see the live rate',
       'panel.flow.title': 'Throughput',
-      'panel.flow.titleSummary': 'Per-step rate',
+      'panel.flow.titleSummary': 'Rate per minute',
       'panel.flow.ago': '8s ago',
       'panel.flow.now': 'now',
-      'panel.flow.summaryAgo': '{count} measured steps',
+      'panel.flow.summaryAgo': '{count} measured min',
       'panel.flow.summaryNow': 'latest',
       'panel.flow.scrub': '{rate} · {ago} ago',
       'panel.flow.avg': 'avg {value}',
       'panel.flow.peak': 'peak {value}',
-      'panel.flow.hint': 'Hover the curve for each step',
+      'panel.flow.hint': 'Hover the curve for each minute',
       'panel.flow.hintLive': 'Hover the curve for a live reading',
       'panel.context': 'Context',
       'panel.contextOf': '{percent}% · {used} / {window}',
@@ -144,7 +144,7 @@ window.__ModuleLoader__.load({
       'panel.duration': 'Elapsed',
       'panel.stepOut': 'Out {tokens} tok',
       'panel.stepReadout': 'TTFT {ttft} · time {total} · input {input} · cache {cache}',
-      'panel.stepTitle': 'Turn {turn} · step {step}',
+      'panel.minuteTitle': '{time} · {count} steps',
       'panel.footnote': '≈ estimated · calibrated on {samples} settled steps of this session; settled turns use provider usage',
       'panel.footnoteCold': '≈ estimated · no settled sample yet; settled turns use provider usage',
       'panel.error': 'Turn ended with an error: {message}',
@@ -438,7 +438,9 @@ window.__ModuleLoader__.load({
       const cacheWrite = usage === null ? 0 : (readNumber(usage.cacheWriteTokens) ?? 0)
       const billed = uncached + cacheRead + cacheWrite
       const cacheHit = formatPercent(cacheRead, billed)
-      return { turn: node.turn, step: node.step, ttft, ttftApprox, decode, output, rate, approx, total, billed, cacheHit }
+      return {
+        turn: node.turn, step: node.step, ttft, ttftApprox, decode, output, rate, approx, total, done, billed, cacheRead, cacheHit,
+      }
     }
 
     /**
@@ -470,6 +472,63 @@ window.__ModuleLoader__.load({
       }
       out.reverse()
       return out
+    }
+
+    function minuteLabel(time) {
+      const date = new Date(time)
+      const pad = value => String(value).padStart(2, '0')
+      return pad(date.getHours()) + ':' + pad(date.getMinutes())
+    }
+
+    /**
+     * Fold settled steps into local clock-minute buckets, oldest first. A
+     * bucket's rate is its total output over its total decode time, so busy
+     * minutes weigh more than sparse ones. Buckets under the rate floor are
+     * omitted just like unmeasurable steps.
+     */
+    function minuteReadings(steps) {
+      const list = Array.isArray(steps) ? steps : EMPTY_NODES
+      const buckets = new Map()
+      for (let i = 0; i < list.length; i += 1) {
+        const step = list[i]
+        if (step === null || typeof step !== 'object') continue
+        if (step.done === null || step.done === undefined || step.decode === null || step.output === null) continue
+        if (step.decode <= 0 || step.output <= 0) continue
+        const key = Math.floor(step.done / 60_000)
+        const bucket = buckets.get(key) ?? {
+          key, count: 0, output: 0, decode: 0, total: 0, ttftSum: 0, ttftCount: 0,
+          billed: 0, cacheRead: 0, approx: false, ttftApprox: false,
+        }
+        bucket.count += 1
+        bucket.output += step.output
+        bucket.decode += step.decode
+        bucket.total += step.total ?? 0
+        if (typeof step.ttft === 'number' && Number.isFinite(step.ttft)) {
+          bucket.ttftSum += step.ttft
+          bucket.ttftCount += 1
+        }
+        bucket.billed += step.billed ?? 0
+        bucket.cacheRead += step.cacheRead ?? 0
+        bucket.approx = bucket.approx || step.approx === true
+        bucket.ttftApprox = bucket.ttftApprox || step.ttftApprox === true
+        buckets.set(key, bucket)
+      }
+      return Array.from(buckets.values())
+        .sort((a, b) => a.key - b.key)
+        .filter(bucket => bucket.decode >= RATE_MIN_DECODE && bucket.output >= RATE_MIN_OUTPUT)
+        .map(bucket => ({
+          time: minuteLabel(bucket.key * 60_000),
+          count: bucket.count,
+          output: bucket.output,
+          decode: bucket.decode,
+          total: bucket.total,
+          ttft: bucket.ttftCount === 0 ? null : bucket.ttftSum / bucket.ttftCount,
+          ttftApprox: bucket.ttftApprox,
+          rate: bucket.output / (bucket.decode / 1000),
+          approx: bucket.approx,
+          billed: bucket.billed,
+          cacheHit: formatPercent(bucket.cacheRead, bucket.billed),
+        }))
     }
 
     /**
@@ -1002,7 +1061,7 @@ window.__ModuleLoader__.load({
        */
       const bars = chart.bars
       const summary = chart.summary
-      const stepPoints = summary ? (chart.points ?? EMPTY_NODES) : EMPTY_NODES
+      const summaryPoints = summary ? (chart.points ?? EMPTY_NODES) : EMPTY_NODES
       const peak = summary ? Math.max(...bars) : meter.peak
       const [hovered, setHovered] = React.useState(null)
       const onScrub = React.useCallback(event => {
@@ -1019,9 +1078,9 @@ window.__ModuleLoader__.load({
         value: bars[hovered.index],
         age: summary ? null : (bars.length - 1 - hovered.index) * BAR_MS,
         percent: (hovered.index / Math.max(1, bars.length - 1)) * 100,
-        step: summary ? (stepPoints[hovered.index] ?? null) : null,
+        point: summary ? (summaryPoints[hovered.index] ?? null) : null,
       }
-      const stepScrub = scrub === null ? null : scrub.step
+      const pointScrub = scrub === null ? null : scrub.point
 
       const heroLabel = state === 'streaming'
         ? t('panel.hero.live')
@@ -1121,7 +1180,7 @@ window.__ModuleLoader__.load({
               style: { left: 'calc(9px + (100% - 18px) * ' + (scrub.percent / 100).toFixed(4) + ')' },
               'aria-hidden': 'true',
             })),
-          stepScrub === null
+          pointScrub === null
             ? h('div', { className: 'xr-flow-readout' },
               h('div', { className: 'xr-flow-foot' },
                 h('span', { className: 'xr-flow-ago' },
@@ -1132,20 +1191,20 @@ window.__ModuleLoader__.load({
                 t(summary ? 'panel.flow.hint' : 'panel.flow.hintLive')))
             : h('div', {
               className: 'xr-flow-readout xr-flow-readout-active',
-              title: t('panel.stepTitle', { turn: stepScrub.turn, step: stepScrub.step }),
+              title: t('panel.minuteTitle', { time: pointScrub.time, count: pointScrub.count }),
             },
             h('div', { className: 'xr-read-main' },
-              h('span', { className: 'xr-read-id' }, stepScrub.turn + '·' + stepScrub.step),
+              h('span', { className: 'xr-read-id' }, pointScrub.time),
               h('span', { className: 'xr-read-rate' },
-                (stepScrub.approx ? APPROX : '') + formatRate(stepScrub.rate) + ' ' + t('unit')),
+                (pointScrub.approx ? APPROX : '') + formatRate(pointScrub.rate) + ' ' + t('unit')),
               h('span', { className: 'xr-read-stat' },
-                t('panel.stepOut', { tokens: formatTokens(stepScrub.output ?? 0) }))),
+                t('panel.stepOut', { tokens: formatTokens(pointScrub.output ?? 0) }))),
             h('div', { className: 'xr-read-sub' },
               t('panel.stepReadout', {
-                ttft: (stepScrub.ttftApprox ? APPROX : '') + formatDuration(stepScrub.ttft),
-                total: formatDuration(stepScrub.total),
-                input: formatTokens(stepScrub.billed),
-                cache: stepScrub.cacheHit === null ? '—' : stepScrub.cacheHit + '%',
+                ttft: (pointScrub.ttftApprox ? APPROX : '') + formatDuration(pointScrub.ttft),
+                total: formatDuration(pointScrub.total),
+                input: formatTokens(pointScrub.billed),
+                cache: pointScrub.cacheHit === null ? '—' : pointScrub.cacheHit + '%',
               })))),
 
         sessionRows.length === 0 && context === null ? null : h('section', { className: 'xr-sec' },
@@ -1283,21 +1342,18 @@ window.__ModuleLoader__.load({
 
       /**
        * The panel is the conversation dashboard: its curve shows how the rate
-       * moved across every measurable recorded step. Until two such steps
+       * moved across every measurable clock minute. Until two such buckets
        * exist it falls back to the live 8-second timeline. The dock keeps the
-       * live timeline while buckets exist and uses the step curve when reopened.
+       * live timeline while buckets exist and uses the minute curve when reopened.
        */
-      const stepPoints = React.useMemo(
-        () => steps.filter(step => step.rate !== null).reverse(),
-        [steps],
-      )
+      const minutePoints = React.useMemo(() => minuteReadings(steps), [steps])
       const summaryBars = React.useMemo(
-        () => stepPoints.map(step => step.rate),
-        [stepPoints],
+        () => minutePoints.map(point => point.rate),
+        [minutePoints],
       )
       const summaryCurve = summaryBars.length >= 2
       const summaryChart = summaryCurve
-        ? { bars: summaryBars, tones: summaryBars.map(() => 'live'), summary: true, points: stepPoints }
+        ? { bars: summaryBars, tones: summaryBars.map(() => 'live'), summary: true, points: minutePoints }
         : null
       const chart = summaryChart ?? { bars: meter.bars, tones: meter.tones, summary: false }
       const dockView = meter.bars.length >= 2 || summaryChart === null

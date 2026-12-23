@@ -33,15 +33,18 @@ stale first-token time.
 - It stays 404 × 404 px on desktop (narrowing to the viewport), so state changes,
   errors and steps appearing or disappearing never resize it; errors share the
   footer line and truncate with the full text on hover.
-- Hover or drag across the curve to read that step's turn·step, rate, output
-  tokens, TTFT, duration, input tokens and cache hit directly below the chart;
-  leaving restores the step-count hint. On the live curve this reads any one
+- Hover or drag across the curve to read that minute's clock time and step
+  count, combined rate, output tokens, mean TTFT, total duration, input tokens
+  and cache hit directly below the chart;
+  leaving restores the minute-count hint. On the live curve this reads any one
   bucket, and releasing returns to the window average and peak.
-- The panel curve is the **per-step rate**: every measurable settled step of this
-  conversation in time order; with fewer than two steps it falls back to the
+- The panel curve is the **rate per minute**: measurable settled steps of this
+  conversation grouped into the local clock minute they finished in, one point
+  per minute, with each rate being that minute's total output over its total
+  decode time; with fewer than two minutes it falls back to the
   live 8-second curve (blue for output, amber for waiting or tool calls, one
   continuous timeline per run, frozen on settlement). The dock keeps the
-  8-second throughput curve while sampling live and shows the per-step summary
+  8-second throughput curve while sampling live and shows the minute summary
   when reopened without live samples.
 - The bar stays 36 px at every width, drops chips from right to left on narrow
   windows, and honours `prefers-reduced-motion`.

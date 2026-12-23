@@ -25,7 +25,7 @@ One 36 px strip, aligned to the composer width. Left to right: a state mark, the
 ![Detail panel](docs/panel.png)
 
 - **Last step / live step** as the hero number with its output and elapsed time; the state badge sits in the header
-- **Per-step rate**: the panel plots every measurable settled step of this conversation in time order, with mean and peak across all steps in the header; with fewer than two steps it falls back to the live 8-second throughput curve (one 0.2 s bucket, blue for output and amber for waiting or tool calls). **Hover or drag across the curve** to read that step's turn·step, rate, output tokens, TTFT, duration, input tokens and cache hit below the chart; leaving restores the step-count hint. The dock keeps the 8-second curve while sampling live and shows the per-step summary when reopened without live samples
+- **Rate per minute**: the panel groups this conversation's measurable settled steps into the local clock minute they finished in, one point per minute; a minute's rate is its total output over its total decode time. The header shows mean and peak across minutes; with fewer than two minutes it falls back to the live 8-second throughput curve (one 0.2 s bucket, blue for output and amber for waiting or tool calls). **Hover or drag across the curve** to read that minute's clock time and step count, combined rate, output tokens, mean TTFT, total duration, input tokens and cache hit below the chart; leaving restores the minute-count hint. The dock keeps the 8-second curve while sampling live and shows the minute summary when reopened without live samples
 - **Session totals**: output, uncached input, cache read, cache write, cache hit rate, and **elapsed** (per-turn span from the first step start to the last step completion, including tool calls within a turn but excluding idle time waiting for the user between turns); context pressure is a single inline progress row (percent + used / window)
 - **Last step**: the hero number shows the latest settled step's rate, output tokens and TTFT. `≈` marks estimates; one footer line states the calibration sample count and the settled replacement rule
 - **Fixed size**: the panel stays 404 × 404 px, narrowing to the viewport on small screens. State changes, errors and steps appearing or disappearing no longer resize it; errors share the footer line with the calibration note and truncate with the full text on hover
@@ -40,7 +40,7 @@ In DSH's **Plugins** page, install from a local directory and point it at your c
 
 ```sh
 # git dependency pinned to a tag
-dsh plugin --profile desktop add 'dsh-xinyu-token-rate@github:su2517108202-blip/xinyu-token-rate#v1.2.2'
+dsh plugin --profile desktop add 'dsh-xinyu-token-rate@github:su2517108202-blip/xinyu-token-rate#v1.3.0'
 
 # or a local link, for development (edits hot-reload)
 git clone https://github.com/su2517108202-blip/xinyu-token-rate.git

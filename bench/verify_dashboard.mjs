@@ -8,9 +8,9 @@ const end = source.indexOf('     * Hooks')
 if (start < 0 || end < 0) throw new Error('cannot locate pure-function block')
 const slice = source.slice(start, source.lastIndexOf('/*', end))
 const {
-  recordedSteps, conversationTotal, recentSteps, stepReading, usageTotals,
+  recordedSteps, minuteReadings, conversationTotal, recentSteps, stepReading, usageTotals,
   formatPercent, formatTokens, formatDuration,
-} = new Function(slice + '\nreturn { recordedSteps, conversationTotal, recentSteps, stepReading, usageTotals, formatPercent, formatTokens, formatDuration }')()
+} = new Function(slice + '\nreturn { recordedSteps, minuteReadings, conversationTotal, recentSteps, stepReading, usageTotals, formatPercent, formatTokens, formatDuration }')()
 
 const at = time => ({ kind: 'assistant', turn: 1, step: 1, timing: { stepStartTime: time, completedTime: time + 1000 }, blocks: [] })
 const nodes = [
@@ -45,4 +45,27 @@ if (formatPercent(999, 1000) !== '99.9' || formatPercent(995, 1000) !== '99.5' |
 if (formatTokens(999.6) !== '1K' || formatTokens(999.4) !== '999' || formatTokens(999_999) !== '1M') throw new Error('token units should carry rounding into the next unit')
 if (formatDuration(999.6) !== '1.0s' || formatDuration(9_999) !== '10s' || formatDuration(59_999) !== '1m00s') throw new Error('duration should not round into an inconsistent boundary')
 
-console.log('dashboard ok · steps, elapsed, input usage, formatting')
+// Steps that settle in the same clock minute share one bucket. The bucket rate
+// is total output over total decode time, not a plain average of step rates.
+const timed = (step, start, output) => ({
+  kind: 'assistant', turn: 1, step,
+  timing: { stepStartTime: start, firstTokenTime: start + 500, completedTime: start + 2500 },
+  usage: { outputTokens: output, inputTokens: 100, cacheReadTokens: 1900 },
+})
+const minutes = minuteReadings(recordedSteps([
+  timed(3, 120_000, 400),
+  timed(1, 0, 500),
+  timed(2, 3_000, 500),
+  { ...timed(4, 240_000, 5), timing: { stepStartTime: 240_000, firstTokenTime: 240_100, completedTime: 240_500 } },
+]))
+if (minutes.length !== 2) throw new Error('minuteReadings should group steps by clock minute and drop unmeasurable minutes')
+const [firstMinute, lastMinute] = minutes
+if (firstMinute.count !== 2 || firstMinute.output !== 1000 || firstMinute.rate !== 250 || firstMinute.ttft !== 500 || firstMinute.total !== 5000) {
+  throw new Error('minute bucket should aggregate count, output, decode rate, TTFT and elapsed time')
+}
+if (firstMinute.billed !== 4000 || firstMinute.cacheHit !== '95') throw new Error('minute bucket should merge usage for its cache hit')
+if (lastMinute.output !== 400 || lastMinute.rate !== 200 || !/^\d\d:\d\d$/.test(firstMinute.time)) {
+  throw new Error('minute buckets should stay oldest-first with clock labels')
+}
+
+console.log('dashboard ok · minutes, steps, elapsed, input usage, formatting')
