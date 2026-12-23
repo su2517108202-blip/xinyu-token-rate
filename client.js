@@ -66,9 +66,10 @@ window.__ModuleLoader__.load({
       'panel.hero.subLast': '{tokens} tok · 解码 {elapsed}',
       'panel.hero.subIdle': '开始一次对话即可看到实时速率',
       'panel.flow.title': '吞吐曲线',
+      'panel.flow.titleSummary': '各步速率',
       'panel.flow.ago': '8 秒前',
       'panel.flow.now': '现在',
-      'panel.flow.summaryAgo': '近 {count} 步',
+      'panel.flow.summaryAgo': '可测 {count} 步',
       'panel.flow.summaryNow': '最近',
       'panel.flow.scrub': '{rate} · {ago}前',
       'panel.flow.avg': '均值 {value}',
@@ -81,11 +82,14 @@ window.__ModuleLoader__.load({
       'panel.cacheRead': '缓存读',
       'panel.cacheWrite': '缓存写',
       'panel.cacheHit': '缓存命中',
-      'panel.steps': '最近步骤',
+      'panel.duration': '对话耗时',
+      'panel.steps': '记录步骤 · {count} 步',
       'panel.stepsEmpty': '还没有已完成的可测步骤',
+      'panel.col.step': '步骤',
       'panel.col.rate': '速率',
       'panel.col.tokens': '输出',
       'panel.col.ttft': '首字',
+      'panel.col.time': '耗时',
       'panel.stepDetail': '输入 {input} · 缓存 {cache} · 总耗时 {total}',
       'panel.stepTitle': '第 {turn} 轮 · 第 {step} 步',
       'panel.footnote': '≈ 为估算值 · 已按本会话 {samples} 个已结算步骤校准，结算后以服务端用量为准',
@@ -123,9 +127,10 @@ window.__ModuleLoader__.load({
       'panel.hero.subLast': '{tokens} tok · {elapsed} decode',
       'panel.hero.subIdle': 'Send a message to see the live rate',
       'panel.flow.title': 'Throughput',
+      'panel.flow.titleSummary': 'Per-step rate',
       'panel.flow.ago': '8s ago',
       'panel.flow.now': 'now',
-      'panel.flow.summaryAgo': 'last {count} steps',
+      'panel.flow.summaryAgo': '{count} measured steps',
       'panel.flow.summaryNow': 'latest',
       'panel.flow.scrub': '{rate} · {ago} ago',
       'panel.flow.avg': 'avg {value}',
@@ -138,11 +143,14 @@ window.__ModuleLoader__.load({
       'panel.cacheRead': 'Cache read',
       'panel.cacheWrite': 'Cache write',
       'panel.cacheHit': 'Cache hit',
-      'panel.steps': 'Recent steps',
+      'panel.duration': 'Elapsed',
+      'panel.steps': 'Recorded steps · {count}',
       'panel.stepsEmpty': 'No measurable step yet',
+      'panel.col.step': 'Step',
       'panel.col.rate': 'Rate',
       'panel.col.tokens': 'Out',
       'panel.col.ttft': 'TTFT',
+      'panel.col.time': 'Time',
       'panel.stepDetail': 'In {input} · cache {cache} · total {total}',
       'panel.stepTitle': 'Turn {turn} · step {step}',
       'panel.footnote': '≈ estimated · calibrated on {samples} settled steps of this session; settled turns use provider usage',
@@ -459,6 +467,48 @@ window.__ModuleLoader__.load({
       }
       if (out.length === 0) return fallback
       return out
+    }
+
+    /** Every settled assistant step of this session, newest first. */
+    function recordedSteps(nodes) {
+      const list = Array.isArray(nodes) ? nodes : EMPTY_NODES
+      const out = []
+      for (let i = 0; i < list.length; i += 1) {
+        const node = list[i]
+        if (node === null || typeof node !== 'object' || node.kind !== 'assistant') continue
+        out.push(stepReading(node))
+      }
+      out.reverse()
+      return out
+    }
+
+    /**
+     * Active time of this conversation: per turn, the span from its first step
+     * start to its last step completion. Tool calls between steps stay inside
+     * that span; idle time waiting for the user between turns is not counted.
+     */
+    function conversationTotal(nodes) {
+      const list = Array.isArray(nodes) ? nodes : EMPTY_NODES
+      const turns = new Map()
+      for (let i = 0; i < list.length; i += 1) {
+        const node = list[i]
+        if (node === null || typeof node !== 'object' || node.kind !== 'assistant') continue
+        const timing = node.timing === null || typeof node.timing !== 'object' ? null : node.timing
+        if (timing === null) continue
+        const start = readNumber(timing.stepStartTime)
+        const done = readNumber(timing.completedTime)
+        if (start === null && done === null) continue
+        const key = node.turn ?? ''
+        const span = turns.get(key) ?? { start: null, end: null }
+        if (start !== null && (span.start === null || start < span.start)) span.start = start
+        if (done !== null && (span.end === null || done > span.end)) span.end = done
+        turns.set(key, span)
+      }
+      let total = 0
+      turns.forEach(span => {
+        if (span.start !== null && span.end !== null && span.end > span.start) total += span.end - span.start
+      })
+      return total
     }
 
     /* ------------------------------------------------------------------ *
@@ -803,8 +853,9 @@ window.__ModuleLoader__.load({
      * an absolute baseline that is an invisible straight line. A floor on the
      * span keeps a genuinely flat stream flat instead of amplifying noise.
      */
-    function wavePoints(bars) {
-      const visible = bars.length > BAR_COUNT ? bars.slice(-BAR_COUNT) : bars
+    function wavePoints(bars, cap) {
+      const limit = cap === undefined ? BAR_COUNT : cap
+      const visible = bars.length > limit ? bars.slice(-limit) : bars
       const count = visible.length
       if (count === 0) return []
       let hi = 0
@@ -837,10 +888,10 @@ window.__ModuleLoader__.load({
      *     is stretched with `preserveAspectRatio="none"`, which would squash a
      *     circle into an ellipse.
      */
-    const FlowField = React.memo(function FlowField({ bars, tones, live, state, height, dense }) {
+    const FlowField = React.memo(function FlowField({ bars, tones, live, state, height, dense, cap }) {
       const style = height === undefined ? undefined : { height }
       const empty = bars.length < 2
-      const points = empty ? EMPTY_NODES : wavePoints(bars)
+      const points = empty ? EMPTY_NODES : wavePoints(bars, cap)
       const line = empty ? '' : smoothPath(points)
       const area = empty ? '' : line + 'L' + WAVE_W + ' ' + WAVE_H + 'L0 ' + WAVE_H + 'Z'
       const head = empty ? null : points[points.length - 1]
@@ -930,7 +981,7 @@ window.__ModuleLoader__.load({
         h('span', { className: 'xr-row-value' }, value))
     }
 
-    /** The latest settled step, as a single read-only row. */
+    /** One recorded step: index, rate, output, first token and total time. */
     function StepRow({ step, t }) {
       const rate = formatRate(step.rate)
       return h('li', { className: 'xr-step-item' },
@@ -938,16 +989,18 @@ window.__ModuleLoader__.load({
           className: 'xr-step',
           title: t('panel.stepTitle', { turn: step.turn, step: step.step }),
         },
+        h('span', { className: 'xr-step-id' }, step.turn + '·' + step.step),
         h('span', { className: 'xr-step-rate' },
           rate === null ? '—' : (step.approx ? APPROX : '') + rate),
         h('span', { className: 'xr-step-tok' }, formatTokens(step.output ?? 0)),
         h('span', { className: 'xr-step-ttft' },
-          (step.ttftApprox ? APPROX : '') + formatDuration(step.ttft))))
+          (step.ttftApprox ? APPROX : '') + formatDuration(step.ttft)),
+        h('span', { className: 'xr-step-time' }, formatDuration(step.total))))
     }
 
     function PanelBody({ model, t, close }) {
       const {
-        state, liveRate, last, meter, chart, usage, context, calibration, errorText,
+        state, liveRate, last, steps, total, meter, chart, usage, context, calibration, errorText,
       } = model
 
       const view = last
@@ -1003,15 +1056,16 @@ window.__ModuleLoader__.load({
         ? bars.reduce((sum, value) => sum + value, 0) / bars.length
         : null
 
-      const sessionRows = usage === null
-        ? EMPTY_NODES
-        : [
+      const sessionRows = [
+        ...(usage === null ? EMPTY_NODES : [
           ['output', formatExact(usage.output)],
           ['input', formatExact(usage.uncached)],
           ['cacheRead', formatExact(usage.cacheRead)],
           ['cacheWrite', formatExact(usage.cacheWrite)],
           ['cacheHit', usage.cacheHit === null ? '—' : usage.cacheHit + '%'],
-        ]
+        ]),
+        ...(steps.length === 0 ? EMPTY_NODES : [['duration', formatDuration(total)]]),
+      ]
 
       return h('div', { className: 'xr-panel-inner', 'data-state': state },
         h('style', { dangerouslySetInnerHTML: { __html: CSS } }),
@@ -1039,7 +1093,7 @@ window.__ModuleLoader__.load({
 
         h('section', { className: 'xr-sec' },
           h('div', { className: 'xr-sec-head' },
-            h('span', null, t('panel.flow.title')),
+            h('span', null, t(summary ? 'panel.flow.titleSummary' : 'panel.flow.title')),
             h('span', { className: 'xr-sec-meta' },
               scrub === null
                 ? (avg === null && peak <= 0 ? null : h('span', { className: 'xr-flow-stats' },
@@ -1060,7 +1114,15 @@ window.__ModuleLoader__.load({
             onPointerLeave: stopScrub,
             onPointerCancel: stopScrub,
           },
-          h(FlowField, { bars, tones: chart.tones, live: state === 'streaming', state, height: 58, dense: true }),
+          h(FlowField, {
+            bars,
+            tones: chart.tones,
+            live: state === 'streaming' && !summary,
+            state,
+            height: 58,
+            dense: true,
+            cap: summary ? Infinity : undefined,
+          }),
           scrub === null
             ? null
             : h('span', {
@@ -1098,16 +1160,24 @@ window.__ModuleLoader__.load({
             })))),
 
         h('section', { className: 'xr-sec xr-sec-steps' },
-          h('div', { className: 'xr-sec-head' }, h('span', null, t('panel.steps'))),
-          last === null
+          h('div', { className: 'xr-sec-head' }, h('span', null, t('panel.steps', { count: steps.length }))),
+          steps.length === 0
             ? h('p', { className: 'xr-empty' }, t('panel.stepsEmpty'))
             : h('div', { className: 'xr-step-cols', 'aria-hidden': 'true' },
+              h('span', { className: 'xr-step-id' }, t('panel.col.step')),
               h('span', { className: 'xr-step-rate' }, t('panel.col.rate')),
               h('span', { className: 'xr-step-tok' }, t('panel.col.tokens')),
-              h('span', { className: 'xr-step-ttft' }, t('panel.col.ttft'))),
-          last === null
+              h('span', { className: 'xr-step-ttft' }, t('panel.col.ttft')),
+              h('span', { className: 'xr-step-time' }, t('panel.col.time'))),
+          steps.length === 0
             ? null
-            : h('ul', { className: 'xr-steps' }, h(StepRow, { step: last, t })),
+            : h('div', { className: 'xr-steps-scroll' },
+              h('ul', { className: 'xr-steps' },
+                steps.map(step => h(StepRow, {
+                  key: step.turn + ':' + step.step,
+                  step,
+                  t,
+                })))),
           last !== null && state === 'settled'
             ? h('div', { className: 'xr-step-detail' }, t('panel.stepDetail', {
               input: formatTokens(last.billed),
@@ -1183,6 +1253,8 @@ window.__ModuleLoader__.load({
       const meter = useThroughput(phase, stepKey, streamed)
 
       const last = React.useMemo(() => recentSteps(nodes, 1)[0] ?? null, [nodes])
+      const steps = React.useMemo(() => recordedSteps(nodes), [nodes])
+      const recordedTotal = React.useMemo(() => conversationTotal(nodes), [nodes])
 
       /** Start of the newest turn — the clock the waiting state counts from. */
       const turnStart = React.useMemo(() => {
@@ -1225,21 +1297,27 @@ window.__ModuleLoader__.load({
               : last !== null ? 'settled' : 'idle'
 
       /**
-       * Replayed or reopened sessions have no live buckets. Once settled,
-       * summarize the latest measurable steps instead of leaving the curve
-       * empty; a run that was watched live keeps its own timeline.
+       * The panel is the conversation dashboard: its curve shows how the rate
+       * moved across every measurable recorded step. Until two such steps
+       * exist it falls back to the live 8-second timeline. The dock keeps the
+       * live timeline while buckets exist and uses the step curve when reopened.
        */
       const summaryBars = React.useMemo(() => {
-        if (state !== 'settled' || meter.bars.length >= 2) return EMPTY_NODES
-        return recentSteps(nodes, BAR_COUNT)
+        return steps
           .map(step => step.rate)
           .filter(rate => rate !== null)
           .reverse()
-      }, [state, meter.bars.length, nodes])
+      }, [steps])
       const summaryCurve = summaryBars.length >= 2
-      const chart = summaryCurve
+      const summaryChart = summaryCurve
         ? { bars: summaryBars, tones: summaryBars.map(() => 'live'), summary: true }
-        : { bars: meter.bars, tones: meter.tones, summary: false }
+        : null
+      const chart = summaryChart ?? { bars: meter.bars, tones: meter.tones, summary: false }
+      const dockView = meter.bars.length >= 2 || summaryChart === null
+        ? { bars: meter.bars, tones: meter.tones, summary: false }
+        : summaryChart
+
+      const total = recordedTotal + (state === 'streaming' ? meter.elapsed : 0)
 
       const liveRate = state === 'streaming' && streamed > 0 ? meter.rate : null
       const heroValue = state === 'streaming'
@@ -1360,7 +1438,7 @@ window.__ModuleLoader__.load({
       }
 
       const model = {
-        state, liveRate, last, meter, chart, usage, context, calibration, errorText,
+        state, liveRate, last, steps, total, meter, chart, usage, context, calibration, errorText,
       }
 
       const reading = state === 'streaming' ? formatRate(liveRate) : null
@@ -1407,10 +1485,11 @@ window.__ModuleLoader__.load({
           })),
         h('span', { className: 'xr-flow-slot', 'aria-hidden': 'true' },
           h(FlowField, {
-            bars: chart.bars,
-            tones: chart.tones,
-            live: state === 'streaming',
+            bars: dockView.bars,
+            tones: dockView.tones,
+            live: state === 'streaming' && !dockView.summary,
             state,
+            cap: dockView.summary ? Infinity : undefined,
           })),
         h('span', { className: 'xr-chips' },
           chips.map(chip => h('span', {
@@ -1877,7 +1956,7 @@ window.__ModuleLoader__.load({
     flex-direction: column;
     gap: 9px;
     box-sizing: border-box;
-    height: 484px;
+    height: 560px;
     padding: 13px 15px 12px;
     line-height: 1.25;
     --xr-ink: var(--dsw-alias-label-tertiary);
@@ -2142,9 +2221,9 @@ window.__ModuleLoader__.load({
 
   .xr-step-cols {
     display: grid;
-    grid-template-columns: 1fr 56px 56px;
+    grid-template-columns: 44px 1fr 46px 48px 46px;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     padding: 0 6px 2px;
     font-size: 10px;
     font-weight: 400;
@@ -2156,12 +2235,25 @@ window.__ModuleLoader__.load({
   .xr-step-cols .xr-step-rate { font-weight: 400; color: inherit; }
 
   .xr-step-cols .xr-step-tok,
-  .xr-step-cols .xr-step-ttft { width: auto; }
+  .xr-step-cols .xr-step-ttft,
+  .xr-step-cols .xr-step-time { width: auto; }
 
   .xr-sec { flex: 0 0 auto; }
-  .xr-sec-steps { gap: 3px; min-height: 72px; }
+  .xr-sec-steps { flex: 1 1 auto; gap: 3px; min-height: 0; }
+
+  .xr-steps-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-right: -2px;
+    padding-right: 2px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
 
   .xr-step-detail {
+    flex: 0 0 auto;
     padding: 0 6px;
     overflow: hidden;
     white-space: nowrap;
@@ -2185,11 +2277,12 @@ window.__ModuleLoader__.load({
 
   .xr-step {
     display: grid;
-    grid-template-columns: 1fr 56px 56px;
+    grid-template-columns: 44px 1fr 46px 48px 46px;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     width: 100%;
-    padding: 5px 6px;
+    box-sizing: border-box;
+    padding: 4px 6px;
     border: 0;
     border-radius: var(--dsw-radius-xs, 4px);
     background: transparent;
@@ -2198,6 +2291,12 @@ window.__ModuleLoader__.load({
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     text-align: right;
+  }
+
+  .xr-step-id {
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+    color: var(--dsw-alias-label-tertiary);
   }
 
   .xr-step-rate {
@@ -2210,7 +2309,8 @@ window.__ModuleLoader__.load({
   }
 
   .xr-step-tok,
-  .xr-step-ttft {
+  .xr-step-ttft,
+  .xr-step-time {
     text-align: right;
     color: var(--dsw-alias-label-tertiary);
   }

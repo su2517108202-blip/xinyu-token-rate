@@ -38,7 +38,7 @@
     "icon.svg"
   ],
   "scripts": {
-    "check": "node --check index.js && node --check client.js && node scripts/check-manifest.mjs",
+    "check": "node --check index.js && node --check client.js && node bench/verify_dashboard.mjs && node scripts/check-manifest.mjs",
     "bench": "node bench/verify_client.mjs && node bench/verify_rate.mjs",
     "sessions": "node scripts/extract-sessions.mjs"
   },

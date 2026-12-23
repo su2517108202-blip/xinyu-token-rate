@@ -25,10 +25,10 @@ One 36 px strip, aligned to the composer width. Left to right: a state mark, the
 ![Detail panel](docs/panel.png)
 
 - **Last step / live step** as the hero number with its output and elapsed time; the state badge sits in the header
-- **Throughput curve**: 8 seconds, one bucket per 0.2 s. Blue segments are output and amber segments are waiting or tool calls, spliced in time order into one curve instead of recoloring the whole line. Mean and peak cover the visible buckets and are replaced by the hovered bucket's rate and age while scrubbing. A settled session reopened without live samples falls back to a summary of the latest 40 measurable steps, labelled “last N steps / latest”
-- **Session totals**: output, uncached input, cache read, cache write, cache hit rate; context pressure is a single inline progress row (percent + used / window)
-- **Last step**: a single settled step with its rate, output tokens and time to first token. On settlement one compact line adds its provider-reported input tokens, cache hit and total duration. `≈` marks estimates; one footer line states the calibration sample count and the settled replacement rule
-- **Fixed size**: the panel stays 404 × 484 px, narrowing to the viewport on small screens. State changes, errors and steps appearing or disappearing no longer resize it; errors share the footer line with the calibration note and truncate with the full text on hover
+- **Per-step rate**: the panel plots every measurable settled step of this conversation in time order, with mean and peak in the header; with fewer than two steps it falls back to the live 8-second throughput curve (one 0.2 s bucket, blue for output and amber for waiting or tool calls). The dock keeps the 8-second curve while sampling live and shows the per-step summary when reopened without live samples
+- **Session totals**: output, uncached input, cache read, cache write, cache hit rate, and **elapsed** (per-turn span from the first step start to the last step completion, including tool calls within a turn but excluding idle time waiting for the user between turns); context pressure is a single inline progress row (percent + used / window)
+- **Recorded steps**: all settled steps of this conversation, newest first in a scrollable list, each with step index, rate, output tokens, time to first token and total time. One compact line under the list adds the latest step's provider-reported input tokens, cache hit and duration. `≈` marks estimates; one footer line states the calibration sample count and the settled replacement rule
+- **Fixed size**: the panel stays 404 × 560 px, narrowing to the viewport on small screens. State changes, errors and steps appearing or disappearing no longer resize it; errors share the footer line with the calibration note and truncate with the full text on hover
 
 ## Install
 

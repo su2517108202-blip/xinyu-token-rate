@@ -25,17 +25,25 @@ stale first-token time.
 
 - Press the dock anywhere to open the detail panel; press it again, `Escape`, or
   outside the panel to close it.
-- The panel keeps one hero reading, one curve and one usage block: the context
-  gauge is a single inline row, mean and peak live in the curve header, and the
-  last-step row shows just rate, output and TTFT. Once settled, one compact line
-  below it adds the provider-reported input tokens, cache hit and total step
-  duration. It stays 404 × 484 px on
-  desktop (narrowing to the viewport), so state changes, errors and steps
+- The panel is a conversation dashboard: besides the hero reading and curve,
+  **Session totals** lists output, uncached input, cache read, cache write, cache
+  hit and **elapsed** (each turn's span from first step start to last step
+  completion, including tool calls inside the turn but excluding idle time
+  waiting for the user between turns); **Recorded steps** lists every settled
+  step newest first in a scrollable area with step index, rate, output, TTFT and
+  total time. One compact line below the list adds the latest step's
+  provider-reported input tokens, cache hit and duration. It stays 404 × 560 px
+  on desktop (narrowing to the viewport), so state changes, errors and steps
   appearing or disappearing never resize it; errors share the footer line and
   truncate with the full text on hover.
-- Drag across the curve to read the rate of any one bucket, then release to
+- Drag across the live curve to read the rate of any one bucket, then release to
   return to the window average and peak.
-- One run scrolls continuously: writing, waiting and tool calls never reset the curve, so earlier blue and amber segments stay in the last 8 seconds; settling freezes it and the next run starts fresh. Reopening a settled session without live samples replaces the curve with a summary of up to the latest 40 measurable steps, labelled “last N steps / latest” with scrubbing disabled.
+- The panel curve is the **per-step rate**: every measurable settled step of this
+  conversation in time order; with fewer than two steps it falls back to the
+  live 8-second curve (blue for output, amber for waiting or tool calls, one
+  continuous timeline per run, frozen on settlement). The dock keeps the
+  8-second throughput curve while sampling live and shows the per-step summary
+  when reopened without live samples. Per-step summary scrubbing is disabled.
 - The bar stays 36 px at every width, drops chips from right to left on narrow
   windows, and honours `prefers-reduced-motion`.
 
