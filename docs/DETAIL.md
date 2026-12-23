@@ -29,21 +29,20 @@ stale first-token time.
   **Session totals** lists output, uncached input, cache read, cache write, cache
   hit and **elapsed** (each turn's span from first step start to last step
   completion, including tool calls inside the turn but excluding idle time
-  waiting for the user between turns); **Recorded steps** lists every settled
-  step newest first in a scrollable area with step index, rate, output, TTFT and
-  total time. One compact line below the list adds the latest step's
-  provider-reported input tokens, cache hit and duration. It stays 404 × 560 px
-  on desktop (narrowing to the viewport), so state changes, errors and steps
-  appearing or disappearing never resize it; errors share the footer line and
-  truncate with the full text on hover.
-- Drag across the live curve to read the rate of any one bucket, then release to
-  return to the window average and peak.
+  waiting for the user between turns).
+- It stays 404 × 404 px on desktop (narrowing to the viewport), so state changes,
+  errors and steps appearing or disappearing never resize it; errors share the
+  footer line and truncate with the full text on hover.
+- Hover or drag across the curve to read that step's turn·step, rate, output
+  tokens, TTFT, duration, input tokens and cache hit directly below the chart;
+  leaving restores the step-count hint. On the live curve this reads any one
+  bucket, and releasing returns to the window average and peak.
 - The panel curve is the **per-step rate**: every measurable settled step of this
   conversation in time order; with fewer than two steps it falls back to the
   live 8-second curve (blue for output, amber for waiting or tool calls, one
   continuous timeline per run, frozen on settlement). The dock keeps the
   8-second throughput curve while sampling live and shows the per-step summary
-  when reopened without live samples. Per-step summary scrubbing is disabled.
+  when reopened without live samples.
 - The bar stays 36 px at every width, drops chips from right to left on narrow
   windows, and honours `prefers-reduced-motion`.
 
